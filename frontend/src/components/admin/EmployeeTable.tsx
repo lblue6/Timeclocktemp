@@ -1,0 +1,252 @@
+import React, { useState } from 'react';
+import { Employee } from '../../types';
+import { useLanguage } from '../../context/LanguageContext';
+import {
+  Search,
+  Edit2,
+  Trash2,
+  KeyRound,
+  CheckCircle,
+  XCircle,
+  Plus,
+  Users,
+} from 'lucide-react';
+
+interface EmployeeTableProps {
+  employees: Employee[];
+  searchQuery: string;
+  isDark?: boolean;
+  onSearchChange: (q: string) => void;
+  onAddEmployee: () => void;
+  onEditEmployee: (employee: Employee) => void;
+  onDeleteEmployee: (id: number) => void;
+  onResetPin: (employee: Employee) => void;
+}
+
+export const EmployeeTable: React.FC<EmployeeTableProps> = ({
+  employees,
+  searchQuery,
+  isDark = false,
+  onSearchChange,
+  onAddEmployee,
+  onEditEmployee,
+  onDeleteEmployee,
+  onResetPin,
+}) => {
+  const { t } = useLanguage();
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+
+  const filteredEmployees = employees.filter((emp) => {
+    if (statusFilter === 'ACTIVE' && !emp.isActive) return false;
+    if (statusFilter === 'INACTIVE' && emp.isActive) return false;
+    return true;
+  });
+
+  return (
+    <div
+      className={`rounded-2xl shadow-sm border overflow-hidden transition-colors ${
+        isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'
+      }`}
+    >
+      {/* Table Toolbar */}
+      <div
+        className={`p-5 sm:p-6 border-b flex flex-col sm:flex-row gap-4 items-center justify-between ${
+          isDark ? 'border-slate-700' : 'border-slate-100'
+        }`}
+      >
+        {/* Search Bar */}
+        <div className="relative w-full sm:w-80">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder={t('search_employees')}
+            className={`w-full pl-10 pr-4 py-2 rounded-lg text-sm transition-all focus:outline-none focus:ring-2 focus:ring-sky-500 ${
+              isDark
+                ? 'bg-slate-700 border border-slate-600 text-white placeholder:text-slate-400'
+                : 'bg-slate-50 border border-slate-200 text-slate-800 placeholder:text-slate-400'
+            }`}
+          />
+        </div>
+
+        {/* Filter & Add Button */}
+        <div className="flex items-center space-x-3 w-full sm:w-auto justify-between sm:justify-end">
+          {/* Status Filter Buttons */}
+          <div
+            className={`inline-flex p-1 rounded-lg text-xs font-medium ${
+              isDark ? 'bg-slate-700/60 text-slate-300' : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            <button
+              onClick={() => setStatusFilter('ALL')}
+              className={`px-3 py-1 rounded-md transition-all ${
+                statusFilter === 'ALL'
+                  ? isDark
+                    ? 'bg-slate-800 text-white font-semibold shadow-xs'
+                    : 'bg-white shadow-xs text-slate-900 font-semibold'
+                  : 'hover:text-sky-400'
+              }`}
+            >
+              All ({employees.length})
+            </button>
+            <button
+              onClick={() => setStatusFilter('ACTIVE')}
+              className={`px-3 py-1 rounded-md transition-all ${
+                statusFilter === 'ACTIVE'
+                  ? isDark
+                    ? 'bg-slate-800 text-emerald-400 font-semibold shadow-xs'
+                    : 'bg-white shadow-xs text-emerald-700 font-semibold'
+                  : 'hover:text-emerald-500'
+              }`}
+            >
+              Active
+            </button>
+            <button
+              onClick={() => setStatusFilter('INACTIVE')}
+              className={`px-3 py-1 rounded-md transition-all ${
+                statusFilter === 'INACTIVE'
+                  ? isDark
+                    ? 'bg-slate-800 text-slate-300 font-semibold shadow-xs'
+                    : 'bg-white shadow-xs text-slate-700 font-semibold'
+                  : 'hover:text-slate-400'
+              }`}
+            >
+              Inactive
+            </button>
+          </div>
+
+          <button
+            onClick={onAddEmployee}
+            className="flex items-center space-x-2 px-4 py-2 bg-sky-500 hover:bg-sky-600 active:bg-sky-700 text-white text-sm font-semibold rounded-lg shadow-sm transition-all whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{t('add_employee')}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Table Content */}
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead
+            className={`font-semibold uppercase tracking-wider text-xs border-b ${
+              isDark
+                ? 'bg-slate-900/50 text-slate-400 border-slate-700'
+                : 'bg-slate-50 text-slate-500 border-slate-100'
+            }`}
+          >
+            <tr>
+              <th className="py-3.5 px-6">Employee</th>
+              <th className="py-3.5 px-6">Badge #</th>
+              <th className="py-3.5 px-6">Department</th>
+              <th className="py-3.5 px-6">Role</th>
+              <th className="py-3.5 px-6">Status</th>
+              <th className="py-3.5 px-6 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className={`divide-y ${isDark ? 'divide-slate-700/60 text-slate-300' : 'divide-slate-100 text-slate-600'}`}>
+            {filteredEmployees.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="py-12 text-center text-slate-400">
+                  <Users className="w-12 h-12 text-slate-400 mx-auto mb-3 opacity-50" />
+                  <p className="text-base font-medium">{t('no_employees_found')}</p>
+                </td>
+              </tr>
+            ) : (
+              filteredEmployees.map((emp) => (
+                <tr
+                  key={emp.id}
+                  className={`transition-colors ${
+                    isDark ? 'hover:bg-slate-700/40' : 'hover:bg-slate-50/80'
+                  }`}
+                >
+                  {/* Name & Avatar */}
+                  <td className="py-4 px-6">
+                    <div className="flex items-center space-x-3">
+                      <div className="w-9 h-9 rounded-full bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 font-semibold text-xs flex items-center justify-center flex-shrink-0">
+                        {emp.firstName.charAt(0)}
+                        {emp.lastName.charAt(0)}
+                      </div>
+                      <div>
+                        <div className={`font-semibold ${isDark ? 'text-white' : 'text-slate-800'}`}>
+                          {emp.firstName} {emp.lastName}
+                        </div>
+                        <div className="text-xs text-slate-400">ID #{emp.id}</div>
+                      </div>
+                    </div>
+                  </td>
+
+                  {/* Badge Number */}
+                  <td className="py-4 px-6 font-mono font-medium">
+                    <span
+                      className={`px-2.5 py-1 rounded-md text-xs font-semibold border ${
+                        isDark
+                          ? 'bg-slate-700 border-slate-600 text-slate-200'
+                          : 'bg-slate-100 border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {emp.badgeNumber}
+                    </span>
+                  </td>
+
+                  {/* Department */}
+                  <td className="py-4 px-6 font-medium">
+                    {emp.department}
+                  </td>
+
+                  {/* Role */}
+                  <td className="py-4 px-6 text-slate-400">
+                    {emp.role}
+                  </td>
+
+                  {/* Status */}
+                  <td className="py-4 px-6">
+                    {emp.isActive ? (
+                      <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                        <CheckCircle className="w-3.5 h-3.5 text-emerald-500" />
+                        <span>{t('active')}</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-700 text-slate-500 border border-slate-200 dark:border-slate-600">
+                        <XCircle className="w-3.5 h-3.5 text-slate-400" />
+                        <span>{t('inactive')}</span>
+                      </span>
+                    )}
+                  </td>
+
+                  {/* Actions */}
+                  <td className="py-4 px-6 text-right">
+                    <div className="flex items-center justify-end space-x-2">
+                      <button
+                        onClick={() => onResetPin(emp)}
+                        title="Reset PIN"
+                        className="p-1.5 text-slate-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-md transition-colors"
+                      >
+                        <KeyRound className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => onEditEmployee(emp)}
+                        title="Edit Employee"
+                        className="p-1.5 text-slate-400 hover:text-sky-500 hover:bg-sky-50 dark:hover:bg-sky-950/40 rounded-md transition-colors"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => onDeleteEmployee(emp.id)}
+                        title="Delete Employee"
+                        className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-md transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};

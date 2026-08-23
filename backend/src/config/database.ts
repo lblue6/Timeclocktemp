@@ -1,0 +1,162 @@
+import Database from 'better-sqlite3';
+import path from 'path';
+import fs from 'fs';
+import bcrypt from 'bcryptjs';
+
+// Ensure data directory exists
+const dataDir = path.join(__dirname, '../../data');
+if (!fs.existsSync(dataDir)) {
+  fs.mkdirSync(dataDir, { recursive: true });
+}
+
+const dbPath = path.join(dataDir, 'timeclock.sqlite');
+export const db = new Database(dbPath);
+
+// Enable Foreign Keys and WAL mode for high concurrency and performance
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+/**
+ * Initializes the database tables, indices, and seeds real employee roster.
+ */
+export function initializeDatabase(): void {
+  // 1. Create employees table
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS employees (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      badge_number TEXT NOT NULL UNIQUE,
+      pin_hash TEXT NOT NULL,
+      first_name TEXT NOT NULL,
+      last_name TEXT NOT NULL,
+      department TEXT NOT NULL DEFAULT 'Temporary Staff',
+      role TEXT NOT NULL DEFAULT 'Production Worker',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  // 2. Create punches table
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS punches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL,
+      badge_number TEXT NOT NULL,
+      punch_type TEXT NOT NULL DEFAULT 'IN',
+      punched_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      notes TEXT,
+      FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+    );
+  `);
+
+  // 3. Create settings table
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+  `);
+
+  // 4. Create authorized_devices table for production device locking
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS authorized_devices (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      device_id TEXT NOT NULL UNIQUE,
+      device_name TEXT NOT NULL,
+      device_role TEXT NOT NULL DEFAULT 'KIOSK',
+      ip_address TEXT,
+      user_agent TEXT,
+      last_seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  // 5. Create performance indices
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_employees_badge ON employees(badge_number);
+    CREATE INDEX IF NOT EXISTS idx_employees_active ON employees(is_active);
+    CREATE INDEX IF NOT EXISTS idx_punches_employee_id ON punches(employee_id);
+    CREATE INDEX IF NOT EXISTS idx_punches_punched_at ON punches(punched_at);
+    CREATE INDEX IF NOT EXISTS idx_devices_device_id ON authorized_devices(device_id);
+  `);
+
+  // Seed default settings
+  seedDefaultSettings();
+
+  // Seed / Sync the 13 real employees from SURESTAFF sheet
+  seedSureStaffEmployees();
+}
+
+/**
+ * Seeds default system settings.
+ */
+function seedDefaultSettings(): void {
+  const checkSetting = db.prepare('SELECT value FROM settings WHERE key = ?');
+  const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
+
+  const defaults: Record<string, string> = {
+    company_name: 'Fibre Drum Sales , Inc.',
+    punch_success_timeout_seconds: '4',
+    admin_pin_hash: bcrypt.hashSync('1234', 10), // Default Admin PIN: 1234
+    allow_self_pin_change: '1',
+    duplicate_punch_threshold_seconds: '60',
+    min_sign_out_threshold_seconds: '3600', // 1 hour minimum required before allowing Sign Out
+    require_device_authorization: '0', // Defaults to 0 for seamless local dev/demo testing
+    kiosk_pairing_code: 'SURESTAFF-2026', // Pairing key for production binding
+  };
+
+  for (const [key, value] of Object.entries(defaults)) {
+    const existing = checkSetting.get(key);
+    if (!existing) {
+      insertSetting.run(key, value);
+    }
+  }
+}
+
+/**
+ * Seeds the 13 real employees from the SURESTAFF Temporary Employee Sign-In Sheet (Badges 001 to 013).
+ */
+export function seedSureStaffEmployees(): void {
+  const realEmployees = [
+    { badge: '001', first: 'Gilberto', last: 'Arellano' },
+    { badge: '002', first: 'Deynier', last: 'Garcias' },
+    { badge: '003', first: 'Luis', last: 'Garcias' },
+    { badge: '004', first: 'Yonatan', last: 'Garcias' },
+    { badge: '005', first: 'Carlos', last: 'Gomez' },
+    { badge: '006', first: 'Miguel', last: 'Gonzalez' },
+    { badge: '007', first: 'Miguel', last: 'Lopez Jr' },
+    { badge: '008', first: 'Brayan', last: 'Murcia' },
+    { badge: '009', first: 'Luis', last: 'Ramirez' },
+    { badge: '010', first: 'Yordani', last: 'Reyes' },
+    { badge: '011', first: 'David', last: 'Vazquez' },
+    { badge: '012', first: 'Fernando', last: 'Vazquez' },
+    { badge: '013', first: 'Ricardo', last: 'Vazquez' },
+  ];
+
+  const defaultPinHash = bcrypt.hashSync('1234', 10);
+
+  const checkEmp = db.prepare('SELECT id FROM employees WHERE badge_number = ?');
+  const insertEmp = db.prepare(`
+    INSERT INTO employees (badge_number, pin_hash, first_name, last_name, department, role, is_active)
+    VALUES (?, ?, ?, ?, ?, ?, 1)
+  `);
+  const updateEmp = db.prepare(`
+    UPDATE employees
+    SET first_name = ?, last_name = ?, is_active = 1
+    WHERE badge_number = ?
+  `);
+
+  // Sync / update all 13 employees
+  for (const emp of realEmployees) {
+    const existing = checkEmp.get(emp.badge) as { id: number } | undefined;
+    if (existing) {
+      updateEmp.run(emp.first, emp.last, emp.badge);
+    } else {
+      insertEmp.run(emp.badge, defaultPinHash, emp.first, emp.last, 'Temporary Staff', 'Production Worker');
+    }
+  }
+
+  // Remove any legacy employees with badges outside 001-013
+  const validBadges = realEmployees.map((e) => `'${e.badge}'`).join(',');
+  db.prepare(`DELETE FROM employees WHERE badge_number NOT IN (${validBadges})`).run();
+}

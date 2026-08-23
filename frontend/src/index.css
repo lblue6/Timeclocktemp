@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-[#2A2E35] text-slate-800 antialiased font-sans;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  input, select, button {
+    @apply transition-all duration-150;
+  }
+}
+
+/* Custom kiosk card styling matching provided designs */
+.kiosk-card {
+  @apply bg-white rounded-lg shadow-2xl p-8 sm:p-10 w-full max-w-md mx-auto;
+}
+
+.kiosk-input {
+  @apply w-full px-4 py-3 bg-white border border-[#B0D5EC] rounded-[6px] text-gray-800 text-lg focus:outline-none focus:ring-2 focus:ring-[#00A3FF] focus:border-transparent transition-all placeholder:text-gray-400;
+}
+
+.kiosk-button {
+  @apply w-full py-3.5 px-6 bg-[#00A3FF] hover:bg-[#0092E6] active:bg-[#007FCC] text-white font-medium text-lg rounded-[6px] shadow-sm transition-all duration-150 text-center flex items-center justify-center;
+}
+
+.kiosk-link {
+  @apply text-[#00A3FF] hover:text-[#0082CC] font-normal text-base hover:underline transition-colors cursor-pointer;
+}
+
+/* Subtle checkmark pulse animation */
+@keyframes successPulse {
+  0% { transform: scale(0.9); opacity: 0.8; }
+  50% { transform: scale(1.05); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.animate-success {
+  animation: successPulse 0.4s ease-out forwards;
+}

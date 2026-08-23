@@ -1,0 +1,654 @@
+import { db } from '../config/database';
+import {
+  CreatePunchDTO,
+  UpdatePunchDTO,
+  UpdateShiftDTO,
+  Punch,
+  PunchQueryResult,
+  TimecardShift,
+  TimecardReportResult,
+  PunchType,
+} from '../types';
+import { EmployeeService } from './employeeService';
+
+/**
+ * Service managing attendance punch records, automatic Sign In/Out transitions,
+ * shift duration tracking (accounting for 30m unpaid lunch on full shifts),
+ * and payroll timecard reports.
+ */
+export class PunchService {
+  /**
+   * Calculates net paid/worked hours from raw duration milliseconds.
+   * For standard full-day shifts (>= 6 hours elapsed, e.g. 6:00 AM to 4:30 PM = 10.5 hrs),
+   * deducts 30 minutes (0.5 hr) for the unpaid lunch break, resulting in exact 10.00 worked hours.
+   */
+  public static calculateWorkedHours(durationMs: number): {
+    hoursDecimal: number;
+    formattedDuration: string;
+  } {
+    const rawHours = durationMs / (1000 * 60 * 60);
+    // Deduct 30 min (0.5 hr) unpaid lunch for shifts of 6+ hours
+    const netHours = rawHours >= 6.0 ? Math.max(0, rawHours - 0.5) : rawHours;
+    const hoursDecimal = parseFloat(netHours.toFixed(2));
+
+    const totalMinutes = Math.round(netHours * 60);
+    const hoursPart = Math.floor(totalMinutes / 60);
+    const minsPart = totalMinutes % 60;
+
+    return {
+      hoursDecimal,
+      formattedDuration: `${hoursPart}h ${minsPart.toString().padStart(2, '0')}m`,
+    };
+  }
+
+  /**
+   * Helper to format elapsed duration in seconds/minutes into localized text.
+   */
+  public static formatElapsedTime(diffSeconds: number, lang: 'en' | 'es' | 'fr' = 'en'): string {
+    const s = Math.max(0, diffSeconds);
+    if (s < 60) {
+      if (lang === 'es') {
+        return `${s} ${s === 1 ? 'segundo' : 'segundos'}`;
+      }
+      if (lang === 'fr') {
+        return `${s} ${s === 1 ? 'seconde' : 'secondes'}`;
+      }
+      return `${s} ${s === 1 ? 'second' : 'seconds'}`;
+    } else {
+      const mins = Math.floor(s / 60);
+      if (lang === 'es') {
+        return `${mins} ${mins === 1 ? 'minuto' : 'minutos'}`;
+      }
+      if (lang === 'fr') {
+        return `${mins} ${mins === 1 ? 'minute' : 'minutes'}`;
+      }
+      return `${mins} ${mins === 1 ? 'minute' : 'minutes'}`;
+    }
+  }
+
+  /**
+   * Records a new attendance punch, automatically detecting whether the employee
+   * is Signing IN (Clock In) or Signing OUT (Clock Out), and calculates worked shift hours.
+   */
+  public static createPunch(dto: CreatePunchDTO): {
+    punch: Punch;
+    employeeName: string;
+    formattedTime: string;
+    punchType: PunchType;
+    shiftDuration?: string;
+  } {
+    const lang = dto.language || 'en';
+
+    // 1. Authenticate employee credentials
+    const employee = EmployeeService.verifyCredentials(dto.badgeNumber, dto.pin, lang);
+    const nowIso = new Date().toISOString();
+    const nowTime = Date.now();
+
+    // 2. Check for duplicate punch within cooldown threshold (e.g. 60 seconds)
+    const thresholdSecondsRow = db.prepare(`
+      SELECT value FROM settings WHERE key = 'duplicate_punch_threshold_seconds'
+    `).get() as { value: string } | undefined;
+    const thresholdSeconds = thresholdSecondsRow ? parseInt(thresholdSecondsRow.value, 10) : 60;
+
+    const lastPunch = db.prepare(`
+      SELECT id, punch_type, punched_at FROM punches
+      WHERE employee_id = ?
+      ORDER BY punched_at DESC
+      LIMIT 1
+    `).get(employee.id) as { id: number; punch_type: string; punched_at: string } | undefined;
+
+    if (lastPunch) {
+      const lastPunchTime = new Date(lastPunch.punched_at).getTime();
+      const diffSeconds = Math.floor((nowTime - lastPunchTime) / 1000);
+
+      if (diffSeconds < thresholdSeconds) {
+        const timeText = PunchService.formatElapsedTime(diffSeconds, lang);
+        if (lang === 'es') {
+          throw new Error(`Ya registrado hace ${timeText}.`);
+        } else if (lang === 'fr') {
+          throw new Error(`Déjà enregistré il y a ${timeText}.`);
+        } else {
+          throw new Error(`Already registered ${timeText} ago.`);
+        }
+      }
+    }
+
+    // 3. Auto-detect Sign IN vs Sign OUT:
+    let punchType: PunchType = dto.punchType || (lastPunch?.punch_type === 'IN' ? 'OUT' : 'IN');
+
+    // 4. Enforce 1-Hour Minimum Lock between Sign IN and Sign OUT:
+    // If the employee is currently Signed IN and attempts to Sign OUT,
+    // prevent the punch until at least 1 full hour (3600 seconds) has passed.
+    if (punchType === 'OUT' && lastPunch?.punch_type === 'IN') {
+      const lastPunchTime = new Date(lastPunch.punched_at).getTime();
+      const elapsedSeconds = Math.floor((nowTime - lastPunchTime) / 1000);
+
+      const minSignOutThresholdRow = db.prepare(`
+        SELECT value FROM settings WHERE key = 'min_sign_out_threshold_seconds'
+      `).get() as { value: string } | undefined;
+      const minSignOutThreshold = minSignOutThresholdRow ? parseInt(minSignOutThresholdRow.value, 10) : 3600;
+
+      if (elapsedSeconds < minSignOutThreshold) {
+        const inTimeFormatted = new Date(lastPunch.punched_at).toLocaleTimeString('en-US', {
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true,
+        });
+        const remainingMinutes = Math.max(1, Math.ceil((minSignOutThreshold - elapsedSeconds) / 60));
+
+        if (lang === 'es') {
+          throw new Error(
+            `Ya registró Entrada a las ${inTimeFormatted}. La Salida está bloqueada por al menos 1 hora (quedan ${remainingMinutes} min).`
+          );
+        } else if (lang === 'fr') {
+          throw new Error(
+            `Entrée déjà enregistrée à ${inTimeFormatted}. La sortie est verrouillée pendant au moins 1 heure (reste ${remainingMinutes} min).`
+          );
+        } else {
+          throw new Error(
+            `Already Signed In at ${inTimeFormatted}. Sign Out is locked for at least 1 hour (${remainingMinutes} min remaining).`
+          );
+        }
+      }
+    }
+
+    let shiftDuration: string | undefined = undefined;
+    let notes = dto.notes;
+
+    if (punchType === 'OUT' && lastPunch?.punch_type === 'IN') {
+      const durationMs = Math.max(0, new Date(nowIso).getTime() - new Date(lastPunch.punched_at).getTime());
+      const { hoursDecimal, formattedDuration } = PunchService.calculateWorkedHours(durationMs);
+
+      shiftDuration = `${hoursDecimal} hrs`;
+      if (!notes) {
+        notes = `Sign Out (${formattedDuration} - ${hoursDecimal} hrs worked)`;
+      }
+    } else if (punchType === 'IN') {
+      if (!notes) {
+        notes = 'Sign In';
+      }
+    }
+
+    // 4. Save punch record into SQLite
+    const insertStmt = db.prepare(`
+      INSERT INTO punches (employee_id, badge_number, punch_type, punched_at, notes)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+
+    const result = insertStmt.run(
+      employee.id,
+      employee.badgeNumber,
+      punchType,
+      nowIso,
+      notes || null
+    );
+
+    // 5. Format return time (e.g., "4:30 PM")
+    const dateObj = new Date(nowIso);
+    const formattedTime = dateObj.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
+
+    const punch: Punch = {
+      id: Number(result.lastInsertRowid),
+      employeeId: employee.id,
+      badgeNumber: employee.badgeNumber,
+      employeeName: `${employee.firstName} ${employee.lastName}`,
+      punchType,
+      punchedAt: nowIso,
+      notes,
+    };
+
+    return {
+      punch,
+      employeeName: `${employee.firstName} ${employee.lastName}`,
+      formattedTime,
+      punchType,
+      shiftDuration,
+    };
+  }
+
+  /**
+   * Retrieves raw punch logs with multi-parameter filtering and pagination.
+   */
+  public static getPunches(filters: {
+    employeeId?: number;
+    badgeNumber?: string;
+    date?: string;
+    startDate?: string;
+    endDate?: string;
+    limit?: number;
+    offset?: number;
+  }): PunchQueryResult {
+    let query = `
+      SELECT p.id, p.employee_id, p.badge_number, p.punch_type, p.punched_at, p.notes,
+             (e.first_name || ' ' || e.last_name) AS employee_name
+      FROM punches p
+      JOIN employees e ON p.employee_id = e.id
+      WHERE 1=1
+    `;
+    let countQuery = `
+      SELECT COUNT(*) as total
+      FROM punches p
+      JOIN employees e ON p.employee_id = e.id
+      WHERE 1=1
+    `;
+
+    const params: any[] = [];
+    const countParams: any[] = [];
+
+    if (filters.employeeId) {
+      query += ' AND p.employee_id = ?';
+      countQuery += ' AND p.employee_id = ?';
+      params.push(filters.employeeId);
+      countParams.push(filters.employeeId);
+    }
+
+    if (filters.badgeNumber) {
+      query += ' AND p.badge_number = ?';
+      countQuery += ' AND p.badge_number = ?';
+      params.push(filters.badgeNumber.trim());
+      countParams.push(filters.badgeNumber.trim());
+    }
+
+    // Exact single date filter
+    if (filters.date) {
+      query += ' AND p.punched_at >= ? AND p.punched_at <= ?';
+      countQuery += ' AND p.punched_at >= ? AND p.punched_at <= ?';
+      params.push(filters.date + 'T00:00:00.000Z', filters.date + 'T23:59:59.999Z');
+      countParams.push(filters.date + 'T00:00:00.000Z', filters.date + 'T23:59:59.999Z');
+    } else {
+      if (filters.startDate) {
+        query += ' AND p.punched_at >= ?';
+        countQuery += ' AND p.punched_at >= ?';
+        params.push(filters.startDate + (filters.startDate.includes('T') ? '' : 'T00:00:00.000Z'));
+        countParams.push(filters.startDate + (filters.startDate.includes('T') ? '' : 'T00:00:00.000Z'));
+      }
+
+      if (filters.endDate) {
+        query += ' AND p.punched_at <= ?';
+        countQuery += ' AND p.punched_at <= ?';
+        params.push(filters.endDate + (filters.endDate.includes('T') ? '' : 'T23:59:59.999Z'));
+        countParams.push(filters.endDate + (filters.endDate.includes('T') ? '' : 'T23:59:59.999Z'));
+      }
+    }
+
+    query += ' ORDER BY p.punched_at DESC';
+
+    const limit = filters.limit || 200;
+    const offset = filters.offset || 0;
+
+    query += ' LIMIT ? OFFSET ?';
+    params.push(limit, offset);
+
+    const rows = db.prepare(query).all(...params) as any[];
+    const countResult = db.prepare(countQuery).get(...countParams) as { total: number };
+
+    const punches: Punch[] = rows.map((r) => ({
+      id: r.id,
+      employeeId: r.employee_id,
+      badgeNumber: r.badge_number,
+      employeeName: r.employee_name,
+      punchType: r.punch_type as PunchType,
+      punchedAt: r.punched_at,
+      notes: r.notes,
+    }));
+
+    return {
+      punches,
+      totalCount: countResult.total,
+    };
+  }
+
+  /**
+   * Consolidates and pairs Sign In / Sign Out punches into clean daily shift records per employee,
+   * completely preventing duplicate rows for the same employee on the same day.
+   */
+  public static getTimecards(filters: {
+    employeeId?: number;
+    date?: string;
+    startDate?: string;
+    endDate?: string;
+  }): TimecardReportResult {
+    let query = `
+      SELECT p.id, p.employee_id, p.badge_number, p.punch_type, p.punched_at, p.notes,
+             (e.first_name || ' ' || e.last_name) AS employee_name
+      FROM punches p
+      JOIN employees e ON p.employee_id = e.id
+      WHERE 1=1
+    `;
+    const params: any[] = [];
+
+    if (filters.employeeId) {
+      query += ' AND p.employee_id = ?';
+      params.push(filters.employeeId);
+    }
+
+    if (filters.date) {
+      query += ' AND p.punched_at >= ? AND p.punched_at <= ?';
+      params.push(filters.date + 'T00:00:00.000Z', filters.date + 'T23:59:59.999Z');
+    } else {
+      if (filters.startDate) {
+        query += ' AND p.punched_at >= ?';
+        params.push(filters.startDate + (filters.startDate.includes('T') ? '' : 'T00:00:00.000Z'));
+      }
+
+      if (filters.endDate) {
+        query += ' AND p.punched_at <= ?';
+        params.push(filters.endDate + (filters.endDate.includes('T') ? '' : 'T23:59:59.999Z'));
+      }
+    }
+
+    query += ' ORDER BY p.employee_id ASC, p.punched_at ASC';
+
+    const rows = db.prepare(query).all(...params) as any[];
+
+    // Group punches by composite key: `${employee_id}_${date}`
+    const dailyEmpMap = new Map<string, { employeeId: number; employeeName: string; badgeNumber: string; date: string; punches: any[] }>();
+
+    for (const row of rows) {
+      const dateStr = new Date(row.punched_at).toISOString().split('T')[0];
+      const key = `${row.employee_id}_${dateStr}`;
+
+      if (!dailyEmpMap.has(key)) {
+        dailyEmpMap.set(key, {
+          employeeId: row.employee_id,
+          employeeName: row.employee_name,
+          badgeNumber: row.badge_number,
+          date: dateStr,
+          punches: [],
+        });
+      }
+      dailyEmpMap.get(key)!.punches.push(row);
+    }
+
+    const shifts: TimecardShift[] = [];
+    let totalHours = 0;
+    let completedCount = 0;
+    let inProgressCount = 0;
+
+    for (const [key, group] of dailyEmpMap.entries()) {
+      let firstInTime: string | null = null;
+      let lastOutTime: string | null = null;
+      let dayDurationMs = 0;
+      let isCurrentlyIn = false;
+      let currentInTime: string | null = null;
+
+      for (const p of group.punches) {
+        if (p.punch_type === 'IN') {
+          if (!firstInTime) {
+            firstInTime = p.punched_at;
+          }
+          currentInTime = p.punched_at;
+          isCurrentlyIn = true;
+        } else if (p.punch_type === 'OUT') {
+          lastOutTime = p.punched_at;
+          if (currentInTime) {
+            const inDate = new Date(currentInTime).getTime();
+            const outDate = new Date(p.punched_at).getTime();
+            dayDurationMs += Math.max(0, outDate - inDate);
+            currentInTime = null;
+          }
+          isCurrentlyIn = false;
+        }
+      }
+
+      // Calculate consolidated net hours worked for this employee on this date
+      const { hoursDecimal, formattedDuration } = PunchService.calculateWorkedHours(dayDurationMs);
+
+      const isCompleted = !isCurrentlyIn && lastOutTime !== null;
+      const status: 'COMPLETED' | 'IN_PROGRESS' = isCompleted ? 'COMPLETED' : 'IN_PROGRESS';
+
+      if (isCompleted) {
+        completedCount++;
+        totalHours += hoursDecimal;
+      } else {
+        inProgressCount++;
+      }
+
+      shifts.push({
+        id: `shift-${key}`,
+        employeeId: group.employeeId,
+        employeeName: group.employeeName,
+        badgeNumber: group.badgeNumber,
+        date: group.date,
+        clockInTime: firstInTime || '',
+        clockOutTime: lastOutTime || undefined,
+        hoursWorked: isCompleted ? hoursDecimal : 0,
+        formattedDuration: isCompleted ? formattedDuration : 'In Progress',
+        status,
+        notes: isCompleted ? `Sign Out (${hoursDecimal} hrs)` : 'Sign In',
+      });
+    }
+
+    // Sort newest date and badge number
+    shifts.sort((a, b) => {
+      const dateDiff = new Date(b.date).getTime() - new Date(a.date).getTime();
+      if (dateDiff !== 0) return dateDiff;
+      return a.badgeNumber.localeCompare(b.badgeNumber);
+    });
+
+    return {
+      shifts,
+      totalHours: parseFloat(totalHours.toFixed(2)),
+      completedShiftsCount: completedCount,
+      inProgressCount,
+    };
+  }
+
+  /**
+   * Generates a CSV export of timecard shifts and hours worked for payroll processing.
+   */
+  public static exportTimecardsCsv(filters: { date?: string; startDate?: string; endDate?: string }): string {
+    const report = PunchService.getTimecards(filters);
+
+    const headers = [
+      'Employee Name',
+      'Badge Number',
+      'Date',
+      'Sign In (Clock In)',
+      'Sign Out (Clock Out)',
+      'Hours Worked',
+      'Status',
+      'Notes',
+    ];
+
+    const rows = report.shifts.map((s) => {
+      const inStr = s.clockInTime ? new Date(s.clockInTime).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }) : 'N/A';
+      const outStr = s.clockOutTime ? new Date(s.clockOutTime).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }) : 'Working (In Progress)';
+
+      return [
+        `"${s.employeeName.replace(/"/g, '""')}"`,
+        `"${s.badgeNumber}"`,
+        `"${s.date}"`,
+        `"${inStr}"`,
+        `"${outStr}"`,
+        s.hoursWorked.toFixed(2),
+        s.status,
+        `"${(s.notes || '').replace(/"/g, '""')}"`,
+      ];
+    });
+
+    return [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+  }
+
+  /**
+   * Generates raw punches CSV export.
+   */
+  public static exportToCsv(filters: { date?: string; startDate?: string; endDate?: string }): string {
+    const result = PunchService.getPunches({
+      date: filters.date,
+      startDate: filters.startDate,
+      endDate: filters.endDate,
+      limit: 10000,
+      offset: 0,
+    });
+
+    const headers = ['Punch ID', 'Employee Name', 'Badge Number', 'Type (IN/OUT)', 'Date & Time', 'Notes'];
+    const rows = result.punches.map((p) => [
+      p.id,
+      `"${(p.employeeName || '').replace(/"/g, '""')}"`,
+      `"${p.badgeNumber}"`,
+      p.punchType,
+      `"${new Date(p.punchedAt).toLocaleString('en-US')}"`,
+      `"${(p.notes || '').replace(/"/g, '""')}"`,
+    ]);
+
+    return [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+  }
+
+  /**
+   * Updates an existing punch record (admin editing).
+   */
+  public static updatePunch(id: number, dto: UpdatePunchDTO): Punch {
+    const existing = db.prepare(`
+      SELECT p.id, p.employee_id, p.badge_number, p.punch_type, p.punched_at, p.notes,
+             (e.first_name || ' ' || e.last_name) AS employee_name
+      FROM punches p
+      JOIN employees e ON p.employee_id = e.id
+      WHERE p.id = ?
+    `).get(id) as any;
+
+    if (!existing) {
+      throw new Error(`Punch record #${id} not found.`);
+    }
+
+    let employeeId = existing.employee_id;
+    let badgeNumber = existing.badge_number;
+
+    if (dto.employeeId && dto.employeeId !== existing.employee_id) {
+      const emp = EmployeeService.getById(dto.employeeId);
+      if (!emp) throw new Error(`Employee #${dto.employeeId} not found.`);
+      employeeId = emp.id;
+      badgeNumber = emp.badgeNumber;
+    }
+
+    const punchType = dto.punchType || existing.punch_type;
+    const punchedAt = dto.punchedAt || existing.punched_at;
+    const notes = dto.notes !== undefined ? dto.notes : existing.notes;
+
+    db.prepare(`
+      UPDATE punches
+      SET employee_id = ?, badge_number = ?, punch_type = ?, punched_at = ?, notes = ?
+      WHERE id = ?
+    `).run(employeeId, badgeNumber, punchType, punchedAt, notes, id);
+
+    const updated = db.prepare(`
+      SELECT p.id, p.employee_id, p.badge_number, p.punch_type, p.punched_at, p.notes,
+             (e.first_name || ' ' || e.last_name) AS employee_name
+      FROM punches p
+      JOIN employees e ON p.employee_id = e.id
+      WHERE p.id = ?
+    `).get(id) as any;
+
+    return {
+      id: updated.id,
+      employeeId: updated.employee_id,
+      badgeNumber: updated.badge_number,
+      employeeName: updated.employee_name,
+      punchType: updated.punch_type as PunchType,
+      punchedAt: updated.punched_at,
+      notes: updated.notes,
+    };
+  }
+
+  /**
+   * Updates or synchronizes a daily timecard shift (Clock In / Clock Out / Notes) for an employee.
+   */
+  public static updateShift(dto: UpdateShiftDTO): TimecardShift {
+    const { employeeId, date, clockInTime, clockOutTime, notes } = dto;
+
+    const employee = EmployeeService.getById(employeeId);
+    if (!employee) {
+      throw new Error(`Employee #${employeeId} not found.`);
+    }
+
+    const dayStart = `${date}T00:00:00.000Z`;
+    const dayEnd = `${date}T23:59:59.999Z`;
+
+    // Fetch existing punches for this employee on this date
+    const dayPunches = db.prepare(`
+      SELECT id, punch_type, punched_at, notes
+      FROM punches
+      WHERE employee_id = ? AND punched_at >= ? AND punched_at <= ?
+      ORDER BY punched_at ASC
+    `).all(employeeId, dayStart, dayEnd) as any[];
+
+    const inPunch = dayPunches.find((p) => p.punch_type === 'IN');
+    const outPunch = dayPunches.find((p) => p.punch_type === 'OUT');
+
+    const updateTransaction = db.transaction(() => {
+      // 1. Handle Clock In Time
+      if (clockInTime) {
+        if (inPunch) {
+          db.prepare('UPDATE punches SET punched_at = ?, notes = ? WHERE id = ?').run(
+            clockInTime,
+            notes || inPunch.notes,
+            inPunch.id
+          );
+        } else {
+          db.prepare(`
+            INSERT INTO punches (employee_id, badge_number, punch_type, punched_at, notes)
+            VALUES (?, ?, 'IN', ?, ?)
+          `).run(employee.id, employee.badgeNumber, clockInTime, notes || 'Sign In');
+        }
+      }
+
+      // 2. Handle Clock Out Time
+      if (clockOutTime) {
+        if (outPunch) {
+          db.prepare('UPDATE punches SET punched_at = ?, notes = ? WHERE id = ?').run(
+            clockOutTime,
+            notes || outPunch.notes,
+            outPunch.id
+          );
+        } else {
+          db.prepare(`
+            INSERT INTO punches (employee_id, badge_number, punch_type, punched_at, notes)
+            VALUES (?, ?, 'OUT', ?, ?)
+          `).run(employee.id, employee.badgeNumber, clockOutTime, notes || 'Sign Out');
+        }
+      } else if (clockOutTime === null || clockOutTime === '') {
+        // If clockOutTime is explicitly cleared, delete existing OUT punch to set status as IN_PROGRESS
+        if (outPunch) {
+          db.prepare('DELETE FROM punches WHERE id = ?').run(outPunch.id);
+        }
+      }
+    });
+
+    updateTransaction();
+
+    // Query refreshed shift details for this day
+    const report = PunchService.getTimecards({ employeeId, date });
+    const shift = report.shifts.find((s) => s.employeeId === employeeId && s.date === date);
+
+    if (!shift) {
+      throw new Error(`Failed to generate updated shift for ${employee.firstName} ${employee.lastName} on ${date}.`);
+    }
+
+    return shift;
+  }
+
+  /**
+   * Deletes a single punch entry (admin correction).
+   */
+  public static deletePunch(id: number): boolean {
+    const result = db.prepare('DELETE FROM punches WHERE id = ?').run(id);
+    return result.changes > 0;
+  }
+
+  /**
+   * Resets all historical punches and timecards to start a brand new payroll work cycle.
+   * Preserves all 13 employee accounts, badges, and PINs.
+   */
+  public static resetAllPunches(): { deletedCount: number; resetAt: string } {
+    const info = db.prepare('DELETE FROM punches').run();
+    const now = new Date().toISOString();
+    return {
+      deletedCount: info.changes,
+      resetAt: now,
+    };
+  }
+}

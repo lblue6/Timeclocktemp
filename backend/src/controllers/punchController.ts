@@ -1,0 +1,271 @@
+import { Request, Response, NextFunction } from 'express';
+import { PunchService } from '../services/punchService';
+import { CreatePunchDTO, UpdatePunchDTO, UpdateShiftDTO } from '../types';
+
+/**
+ * Computes the start (Monday) and end (Sunday) dates of the work week for a given date.
+ */
+function getWeekRange(dateStr?: string): { weekStart: string; weekEnd: string } {
+  const d = dateStr ? new Date(dateStr + 'T12:00:00Z') : new Date();
+  const day = d.getDay(); // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
+  const diffToMonday = (day === 0 ? -6 : 1) - day;
+
+  const monday = new Date(d);
+  monday.setDate(d.getDate() + diffToMonday);
+
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+
+  return {
+    weekStart: monday.toISOString().split('T')[0],
+    weekEnd: sunday.toISOString().split('T')[0],
+  };
+}
+
+/**
+ * Controller handling Time Clock punches, Sign In/Out, history queries, and Timecard payroll exports.
+ */
+export class PunchController {
+  public static create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { badgeNumber, pin, punchType, notes, language } = req.body;
+      const lang = (language as 'en' | 'es' | 'fr') || 'en';
+
+      if (!badgeNumber || !pin) {
+        let msg = 'Both Badge Number and PIN Number are required.';
+        if (lang === 'es') msg = 'Por favor ingrese tanto el Número de Placa como el PIN.';
+        if (lang === 'fr') msg = 'Veuillez entrer le numéro de badge et le PIN.';
+        res.status(400).json({
+          success: false,
+          message: msg,
+        });
+        return;
+      }
+
+      const dto: CreatePunchDTO = {
+        badgeNumber: String(badgeNumber),
+        pin: String(pin),
+        punchType,
+        notes,
+        language: lang,
+      };
+
+      const result = PunchService.createPunch(dto);
+
+      let message = `You have successfully created a punch at ${result.formattedTime}`;
+      if (result.punchType === 'IN') {
+        if (lang === 'es') message = `Entrada registrada exitosamente a las ${result.formattedTime}`;
+        else if (lang === 'fr') message = `Entrée enregistrée avec succès à ${result.formattedTime}`;
+        else message = `Sign In recorded successfully at ${result.formattedTime}`;
+      } else if (result.punchType === 'OUT') {
+        if (lang === 'es') {
+          message = result.shiftDuration
+            ? `Salida registrada a las ${result.formattedTime} (${result.shiftDuration} trabajadas)`
+            : `Salida registrada a las ${result.formattedTime}`;
+        } else if (lang === 'fr') {
+          message = result.shiftDuration
+            ? `Sortie enregistrée à ${result.formattedTime} (${result.shiftDuration} travaillées)`
+            : `Sortie enregistrée à ${result.formattedTime}`;
+        } else {
+          message = result.shiftDuration
+            ? `Sign Out recorded at ${result.formattedTime} (${result.shiftDuration} worked)`
+            : `Sign Out recorded at ${result.formattedTime}`;
+        }
+      }
+
+      res.status(201).json({
+        success: true,
+        data: result.punch,
+        employeeName: result.employeeName,
+        formattedTime: result.formattedTime,
+        punchType: result.punchType,
+        shiftDuration: result.shiftDuration,
+        message,
+      });
+    } catch (error: any) {
+      next(error);
+    }
+  };
+
+  public static getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const employeeId = req.query.employeeId ? parseInt(req.query.employeeId as string, 10) : undefined;
+      const badgeNumber = req.query.badgeNumber as string | undefined;
+      const date = req.query.date as string | undefined;
+      const startDate = req.query.startDate as string | undefined;
+      const endDate = req.query.endDate as string | undefined;
+      const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : undefined;
+      const offset = req.query.offset ? parseInt(req.query.offset as string, 10) : undefined;
+
+      const result = PunchService.getPunches({
+        employeeId,
+        badgeNumber,
+        date,
+        startDate,
+        endDate,
+        limit,
+        offset,
+      });
+
+      res.json({ success: true, data: result });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public static getTimecards = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const employeeId = req.query.employeeId ? parseInt(req.query.employeeId as string, 10) : undefined;
+      const date = req.query.date as string | undefined;
+      const startDate = req.query.startDate as string | undefined;
+      const endDate = req.query.endDate as string | undefined;
+
+      const report = PunchService.getTimecards({ employeeId, date, startDate, endDate });
+
+      res.json({ success: true, data: report });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public static exportTimecardsCsv = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const date = req.query.date as string | undefined;
+      const startDate = req.query.startDate as string | undefined;
+      const endDate = req.query.endDate as string | undefined;
+
+      const csvData = PunchService.exportTimecardsCsv({ date, startDate, endDate });
+
+      // Determine week start and week end dates for the file name
+      let filenameDates: string;
+      if (startDate && endDate) {
+        filenameDates = `${startDate}_to_${endDate}`;
+      } else {
+        const { weekStart, weekEnd } = getWeekRange(date || startDate);
+        filenameDates = `${weekStart}_to_${weekEnd}`;
+      }
+
+      const filename = `surestaff_timecards_${filenameDates}.csv`;
+
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(csvData);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public static exportCsv = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const date = req.query.date as string | undefined;
+      const startDate = req.query.startDate as string | undefined;
+      const endDate = req.query.endDate as string | undefined;
+
+      const csvData = PunchService.exportToCsv({ date, startDate, endDate });
+
+      let filenameDates: string;
+      if (startDate && endDate) {
+        filenameDates = `${startDate}_to_${endDate}`;
+      } else {
+        const { weekStart, weekEnd } = getWeekRange(date || startDate);
+        filenameDates = `${weekStart}_to_${weekEnd}`;
+      }
+
+      const filename = `punches_${filenameDates}.csv`;
+
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(csvData);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  public static update = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) {
+        res.status(400).json({ success: false, message: 'Invalid punch record ID.' });
+        return;
+      }
+
+      const { employeeId, badgeNumber, punchType, punchedAt, notes } = req.body;
+      const dto: UpdatePunchDTO = {
+        employeeId: employeeId ? parseInt(employeeId, 10) : undefined,
+        badgeNumber,
+        punchType,
+        punchedAt,
+        notes,
+      };
+
+      const updatedPunch = PunchService.updatePunch(id, dto);
+      res.json({
+        success: true,
+        data: updatedPunch,
+        message: `Punch record #${id} updated successfully.`,
+      });
+    } catch (error: any) {
+      next(error);
+    }
+  };
+
+  public static updateShift = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { employeeId, date, clockInTime, clockOutTime, notes } = req.body;
+      if (!employeeId || !date) {
+        res.status(400).json({ success: false, message: 'Employee ID and date are required to update shift.' });
+        return;
+      }
+
+      const dto: UpdateShiftDTO = {
+        employeeId: parseInt(employeeId, 10),
+        date: String(date),
+        clockInTime: clockInTime || undefined,
+        clockOutTime: clockOutTime !== undefined ? clockOutTime : undefined,
+        notes: notes !== undefined ? notes : undefined,
+      };
+
+      const updatedShift = PunchService.updateShift(dto);
+      res.json({
+        success: true,
+        data: updatedShift,
+        message: `Shift for ${updatedShift.employeeName} on ${updatedShift.date} updated successfully.`,
+      });
+    } catch (error: any) {
+      next(error);
+    }
+  };
+
+  public static delete = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) {
+        res.status(400).json({ success: false, message: 'Invalid punch record ID.' });
+        return;
+      }
+
+      const deleted = PunchService.deletePunch(id);
+      if (!deleted) {
+        res.status(404).json({ success: false, message: 'Punch record not found.' });
+        return;
+      }
+
+      res.json({ success: true, message: 'Punch record deleted successfully.' });
+    } catch (error: any) {
+      next(error);
+    }
+  };
+
+  public static resetHistory = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const result = PunchService.resetAllPunches();
+      res.json({
+        success: true,
+        message: `Time clock history reset successfully (${result.deletedCount} punches cleared). New payroll cycle started at ${result.resetAt}.`,
+        data: result,
+      });
+    } catch (error: any) {
+      next(error);
+    }
+  };
+}

@@ -1,0 +1,577 @@
+import React, { useState } from 'react';
+import { Punch, Employee, PunchType } from '../../types';
+import { useLanguage } from '../../context/LanguageContext';
+import { api } from '../../services/api';
+import {
+  Calendar,
+  Clock,
+  Trash2,
+  RefreshCw,
+  FileSpreadsheet,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Edit2,
+  Check,
+  X,
+  Loader2,
+} from 'lucide-react';
+
+interface PunchHistoryTableProps {
+  punches: Punch[];
+  employees: Employee[];
+  isLoading: boolean;
+  isDark?: boolean;
+  onRefresh: () => void;
+  onDeletePunch: (id: number) => void;
+  onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
+}
+
+/**
+ * Formats an ISO string to a datetime-local input string (YYYY-MM-DDTHH:mm).
+ */
+function formatToDateTimeLocal(isoString?: string): string {
+  if (!isoString) return '';
+  const d = new Date(isoString);
+  if (isNaN(d.getTime())) return '';
+  const YYYY = d.getFullYear();
+  const MM = (d.getMonth() + 1).toString().padStart(2, '0');
+  const DD = d.getDate().toString().padStart(2, '0');
+  const hh = d.getHours().toString().padStart(2, '0');
+  const mm = d.getMinutes().toString().padStart(2, '0');
+  return `${YYYY}-${MM}-${DD}T${hh}:${mm}`;
+}
+
+export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
+  punches,
+  employees,
+  isLoading,
+  isDark = false,
+  onRefresh,
+  onDeletePunch,
+  onShowToast,
+}) => {
+  const { t } = useLanguage();
+
+  // View Mode: 'all' | 'daily' | 'range'
+  const [viewMode, setViewMode] = useState<'all' | 'daily' | 'range'>('daily');
+  const [selectedDate, setSelectedDate] = useState<string>(
+    new Date().toISOString().split('T')[0]
+  );
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('');
+  const [startDate, setStartDate] = useState<string>('');
+  const [endDate, setEndDate] = useState<string>('');
+
+  // Edit Mode & Inline Editing States
+  const [isEditMode, setIsEditMode] = useState<boolean>(false);
+  const [editingPunchId, setEditingPunchId] = useState<number | null>(null);
+  const [editTimestamp, setEditTimestamp] = useState<string>('');
+  const [editPunchType, setEditPunchType] = useState<PunchType>('IN');
+  const [editNotes, setEditNotes] = useState<string>('');
+  const [isSaving, setIsSaving] = useState<boolean>(false);
+
+  const handlePreviousDay = () => {
+    const d = new Date(selectedDate + 'T12:00:00Z');
+    d.setDate(d.getDate() - 1);
+    setSelectedDate(d.toISOString().split('T')[0]);
+  };
+
+  const handleNextDay = () => {
+    const d = new Date(selectedDate + 'T12:00:00Z');
+    d.setDate(d.getDate() + 1);
+    setSelectedDate(d.toISOString().split('T')[0]);
+  };
+
+  const filteredPunches = punches.filter((p) => {
+    if (selectedEmployeeId && p.employeeId !== parseInt(selectedEmployeeId, 10)) {
+      return false;
+    }
+
+    const punchDate = new Date(p.punchedAt).toISOString().split('T')[0];
+
+    if (viewMode === 'daily') {
+      return punchDate === selectedDate;
+    } else if (viewMode === 'range') {
+      if (startDate && punchDate < startDate) return false;
+      if (endDate && punchDate > endDate) return false;
+      return true;
+    }
+    return true;
+  });
+
+  const handleExportCsv = () => {
+    let url: string;
+    if (viewMode === 'daily') {
+      url = api.getExportCsvUrl(selectedDate, selectedDate);
+    } else {
+      url = api.getExportCsvUrl(startDate || undefined, endDate || undefined);
+    }
+    window.open(url, '_blank');
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* View Mode & Day Navigation Bar */}
+      <div
+        className={`p-4 rounded-2xl border shadow-xs transition-colors flex flex-col md:flex-row items-center justify-between gap-4 ${
+          isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-800'
+        }`}
+      >
+        <div className="flex items-center space-x-2 bg-slate-100 dark:bg-slate-700/60 p-1 rounded-xl">
+          <button
+            onClick={() => setViewMode('daily')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${
+              viewMode === 'daily'
+                ? 'bg-white dark:bg-slate-800 text-sky-600 dark:text-sky-400 shadow-xs'
+                : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'
+            }`}
+          >
+            <CalendarDays className="w-3.5 h-3.5" />
+            <span>Daily View</span>
+          </button>
+
+          <button
+            onClick={() => setViewMode('range')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${
+              viewMode === 'range'
+                ? 'bg-white dark:bg-slate-800 text-sky-600 dark:text-sky-400 shadow-xs'
+                : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'
+            }`}
+          >
+            <Calendar className="w-3.5 h-3.5" />
+            <span>Date Range</span>
+          </button>
+
+          <button
+            onClick={() => setViewMode('all')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              viewMode === 'all'
+                ? 'bg-white dark:bg-slate-800 text-sky-600 dark:text-sky-400 shadow-xs'
+                : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'
+            }`}
+          >
+            All Logs
+          </button>
+        </div>
+
+        {viewMode === 'daily' ? (
+          <div className="flex items-center space-x-2">
+            <button
+              onClick={handlePreviousDay}
+              className={`p-2 rounded-lg border transition-colors ${
+                isDark
+                  ? 'border-slate-700 bg-slate-700 hover:bg-slate-600 text-slate-200'
+                  : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
+              }`}
+              title="Previous Day"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className={`px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-500 ${
+                isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+              }`}
+            />
+
+            <button
+              onClick={handleNextDay}
+              className={`p-2 rounded-lg border transition-colors ${
+                isDark
+                  ? 'border-slate-700 bg-slate-700 hover:bg-slate-600 text-slate-200'
+                  : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
+              }`}
+              title="Next Day"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+
+            <button
+              onClick={() => setSelectedDate(new Date().toISOString().split('T')[0])}
+              className="px-3 py-1.5 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-sky-600 dark:text-sky-300 rounded-lg text-xs font-bold hover:bg-sky-100 transition-colors"
+            >
+              Today
+            </button>
+          </div>
+        ) : viewMode === 'range' ? (
+          <div className="flex items-center space-x-2">
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              placeholder="From"
+              className={`px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer ${
+                isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+              }`}
+            />
+            <span className="text-slate-400 text-xs">to</span>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              placeholder="To"
+              className={`px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer ${
+                isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+              }`}
+            />
+          </div>
+        ) : null}
+      </div>
+
+      {/* Main Table Card */}
+      <div
+        className={`rounded-2xl shadow-sm border overflow-hidden transition-colors ${
+          isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'
+        }`}
+      >
+        {/* Filters & Export Header */}
+        <div
+          className={`p-5 sm:p-6 border-b flex flex-col lg:flex-row gap-4 items-center justify-between ${
+            isDark ? 'border-slate-700' : 'border-slate-100'
+          }`}
+        >
+          {/* Employee Filter */}
+          <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
+            <select
+              value={selectedEmployeeId}
+              onChange={(e) => setSelectedEmployeeId(e.target.value)}
+              className={`px-3 py-2 rounded-lg text-xs font-medium focus:outline-none focus:ring-2 focus:ring-sky-500 ${
+                isDark
+                  ? 'bg-slate-700 border border-slate-600 text-white'
+                  : 'bg-slate-50 border border-slate-200 text-slate-700'
+              }`}
+            >
+              <option value="">All Employees (001 - 013)</option>
+              {employees.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  {emp.firstName} {emp.lastName} (Badge #{emp.badgeNumber})
+                </option>
+              ))}
+            </select>
+
+            {selectedEmployeeId && (
+              <button
+                onClick={() => setSelectedEmployeeId('')}
+                className="text-xs text-rose-500 hover:text-rose-600 font-semibold"
+              >
+                Clear Filter
+              </button>
+            )}
+          </div>
+
+          {/* Action Buttons: Edit Toggle, Refresh, Export */}
+          <div className="flex items-center space-x-3 w-full lg:w-auto justify-end">
+            {/* Edit Button */}
+            <button
+              onClick={() => {
+                const next = !isEditMode;
+                setIsEditMode(next);
+                if (!next) {
+                  setEditingPunchId(null);
+                }
+              }}
+              className={`flex items-center space-x-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-all ${
+                isEditMode
+                  ? 'bg-sky-500 border-sky-500 text-white shadow-xs'
+                  : isDark
+                  ? 'border-slate-700 bg-slate-700/60 hover:bg-slate-700 text-slate-200'
+                  : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 shadow-2xs'
+              }`}
+              title={t('edit')}
+            >
+              <Edit2 className="w-3.5 h-3.5" />
+              <span>{t('edit')}</span>
+            </button>
+
+            {/* Refresh Button */}
+            <button
+              onClick={onRefresh}
+              disabled={isLoading}
+              className={`p-2 rounded-lg transition-colors ${
+                isDark ? 'text-slate-400 hover:text-white hover:bg-slate-700' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'
+              }`}
+              title="Refresh Punch History"
+            >
+              <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+            </button>
+
+            {/* Export CSV Button */}
+            <button
+              onClick={handleExportCsv}
+              className="flex items-center space-x-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-all whitespace-nowrap"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>{t('export_csv')}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Punch Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead
+              className={`font-semibold uppercase tracking-wider text-xs border-b ${
+                isDark
+                  ? 'bg-slate-900/50 text-slate-400 border-slate-700'
+                  : 'bg-slate-50 text-slate-500 border-slate-100'
+              }`}
+            >
+              <tr>
+                {/* Circle column when in Edit Mode */}
+                {isEditMode && <th className="py-3.5 px-4 w-12 text-center"></th>}
+                <th className="py-3.5 px-6">Timestamp</th>
+                <th className="py-3.5 px-6">Employee</th>
+                <th className="py-3.5 px-6">Badge #</th>
+                <th className="py-3.5 px-6">Punch Type</th>
+                <th className="py-3.5 px-6">Details / Notes</th>
+                <th className="py-3.5 px-6 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className={`divide-y ${isDark ? 'divide-slate-700/60 text-slate-300' : 'divide-slate-100 text-slate-600'}`}>
+              {filteredPunches.length === 0 ? (
+                <tr>
+                  <td colSpan={isEditMode ? 7 : 6} className="py-12 text-center text-slate-400">
+                    <Clock className="w-12 h-12 text-slate-400 mx-auto mb-3 opacity-50" />
+                    <p className="text-base font-medium">No punch records found for this criteria.</p>
+                  </td>
+                </tr>
+              ) : (
+                filteredPunches.map((punch) => {
+                  const isRowEditing = editingPunchId === punch.id;
+                  const date = new Date(punch.punchedAt);
+                  const isPunchIn = punch.punchType === 'IN';
+
+                  return (
+                    <tr
+                      key={punch.id}
+                      className={`transition-colors ${
+                        isRowEditing
+                          ? isDark
+                            ? 'bg-sky-950/40 border-y border-sky-800'
+                            : 'bg-sky-50/60 border-y border-sky-200'
+                          : isDark
+                          ? 'hover:bg-slate-700/40'
+                          : 'hover:bg-slate-50/80'
+                      }`}
+                    >
+                      {/* Interactive Selection Circle (when in Edit Mode) */}
+                      {isEditMode && (
+                        <td className="py-4 px-4 text-center align-middle">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isRowEditing) {
+                                setEditingPunchId(null);
+                              } else {
+                                setEditingPunchId(punch.id);
+                                setEditTimestamp(formatToDateTimeLocal(punch.punchedAt));
+                                setEditPunchType(punch.punchType);
+                                setEditNotes(punch.notes || '');
+                              }
+                            }}
+                            title={isRowEditing ? 'Cancel Edit' : 'Select to edit this punch'}
+                            className="group inline-flex items-center justify-center p-1 focus:outline-none"
+                          >
+                            <div
+                              className={`w-5 h-5 rounded-full border-2 transition-all flex items-center justify-center ${
+                                isRowEditing
+                                  ? 'border-sky-500 bg-sky-500 text-white shadow-xs scale-110'
+                                  : isDark
+                                  ? 'border-slate-600 bg-slate-800/80 group-hover:border-sky-400 group-hover:scale-105'
+                                  : 'border-slate-300 bg-white group-hover:border-sky-500 group-hover:scale-105'
+                              }`}
+                            >
+                              {isRowEditing && <Check className="w-3 h-3 stroke-[3]" />}
+                            </div>
+                          </button>
+                        </td>
+                      )}
+
+                      {/* Timestamp */}
+                      <td className="py-4 px-6">
+                        {isRowEditing ? (
+                          <input
+                            type="datetime-local"
+                            value={editTimestamp}
+                            onChange={(e) => setEditTimestamp(e.target.value)}
+                            className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500 ${
+                              isDark
+                                ? 'bg-slate-700 border-slate-600 text-white'
+                                : 'bg-white border-slate-300 text-slate-800 shadow-2xs'
+                            }`}
+                          />
+                        ) : (
+                          <>
+                            <div className={`font-semibold ${isDark ? 'text-white' : 'text-slate-800'}`}>
+                              {date.toLocaleTimeString('en-US', {
+                                hour: 'numeric',
+                                minute: '2-digit',
+                                second: '2-digit',
+                                hour12: true,
+                              })}
+                            </div>
+                            <div className="text-xs text-slate-400">
+                              {date.toLocaleDateString('en-US', {
+                                weekday: 'short',
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                              })}
+                            </div>
+                          </>
+                        )}
+                      </td>
+
+                      {/* Employee */}
+                      <td className={`py-4 px-6 font-semibold ${isDark ? 'text-white' : 'text-slate-800'}`}>
+                        {punch.employeeName || 'Unknown Employee'}
+                      </td>
+
+                      {/* Badge */}
+                      <td className="py-4 px-6 font-mono text-xs">
+                        <span
+                          className={`px-2.5 py-1 rounded-md font-semibold border ${
+                            isDark
+                              ? 'bg-slate-700 border-slate-600 text-slate-200'
+                              : 'bg-slate-100 border-slate-200 text-slate-700'
+                          }`}
+                        >
+                          {punch.badgeNumber}
+                        </span>
+                      </td>
+
+                      {/* Type */}
+                      <td className="py-4 px-6">
+                        {isRowEditing ? (
+                          <div className="inline-flex rounded-lg border p-0.5 bg-slate-100 dark:bg-slate-700/60 border-slate-200 dark:border-slate-600">
+                            <button
+                              type="button"
+                              onClick={() => setEditPunchType('IN')}
+                              className={`px-2 py-1 rounded-md text-xs font-bold transition-all ${
+                                editPunchType === 'IN'
+                                  ? 'bg-emerald-600 text-white shadow-xs'
+                                  : 'text-slate-500 hover:text-slate-700 dark:text-slate-300'
+                              }`}
+                            >
+                              IN
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditPunchType('OUT')}
+                              className={`px-2 py-1 rounded-md text-xs font-bold transition-all ${
+                                editPunchType === 'OUT'
+                                  ? 'bg-sky-600 text-white shadow-xs'
+                                  : 'text-slate-500 hover:text-slate-700 dark:text-slate-300'
+                              }`}
+                            >
+                              OUT
+                            </button>
+                          </div>
+                        ) : (
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                              isPunchIn
+                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                                : 'bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-300 border-sky-200 dark:border-sky-800'
+                            }`}
+                          >
+                            {isPunchIn ? 'Sign In (Clock In)' : 'Sign Out (Clock Out)'}
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Notes */}
+                      <td className="py-4 px-6 text-xs text-slate-400">
+                        {isRowEditing ? (
+                          <input
+                            type="text"
+                            value={editNotes}
+                            onChange={(e) => setEditNotes(e.target.value)}
+                            placeholder="Add notes or reason for edit..."
+                            className={`w-full px-2.5 py-1.5 rounded-lg border text-xs focus:outline-none focus:ring-2 focus:ring-sky-500 ${
+                              isDark
+                                ? 'bg-slate-700 border-slate-600 text-white'
+                                : 'bg-white border-slate-300 text-slate-800 shadow-2xs'
+                            }`}
+                          />
+                        ) : (
+                          punch.notes || 'Terminal Kiosk'
+                        )}
+                      </td>
+
+                      {/* Actions */}
+                      <td className="py-4 px-6 text-right">
+                        {isRowEditing ? (
+                          <div className="flex items-center justify-end space-x-2">
+                            <button
+                              onClick={async () => {
+                                if (!editTimestamp) {
+                                  onShowToast?.('Timestamp is required.', 'error');
+                                  return;
+                                }
+
+                                setIsSaving(true);
+                                try {
+                                  const dateObj = new Date(editTimestamp);
+                                  await api.updatePunch(punch.id, {
+                                    punchedAt: dateObj.toISOString(),
+                                    punchType: editPunchType,
+                                    notes: editNotes.trim() || undefined,
+                                  });
+
+                                  onShowToast?.('Punch record updated successfully.', 'success');
+                                  setEditingPunchId(null);
+                                  onRefresh();
+                                } catch (error: any) {
+                                  onShowToast?.(error.message || 'Failed to update punch record.', 'error');
+                                } finally {
+                                  setIsSaving(false);
+                                }
+                              }}
+                              disabled={isSaving}
+                              title="Save Changes"
+                              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-xs transition-all flex items-center space-x-1"
+                            >
+                              {isSaving ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Check className="w-3.5 h-3.5 stroke-[3]" />
+                              )}
+                              <span>{t('save')}</span>
+                            </button>
+                            <button
+                              onClick={() => setEditingPunchId(null)}
+                              title="Cancel"
+                              className={`p-1.5 rounded-lg border transition-colors ${
+                                isDark
+                                  ? 'border-slate-700 bg-slate-700 text-slate-300 hover:bg-slate-600'
+                                  : 'border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200'
+                              }`}
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => onDeletePunch(punch.id)}
+                            title="Delete Punch Record"
+                            className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-md transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};

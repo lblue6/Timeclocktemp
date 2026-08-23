@@ -1,0 +1,484 @@
+import React, { useState, useEffect } from 'react';
+import { useLanguage } from '../../context/LanguageContext';
+import { Employee, Punch, TimecardShift, AuthorizedDevice, SystemSettings } from '../../types';
+import { api } from '../../services/api';
+import { EmployeeTable } from './EmployeeTable';
+import { EmployeeModal } from './EmployeeModal';
+import { TimecardsTable } from './TimecardsTable';
+import { PunchHistoryTable } from './PunchHistoryTable';
+import { AuthorizedDevicesTable } from './AuthorizedDevicesTable';
+import { SettingsModal } from './SettingsModal';
+import {
+  Users,
+  Clock,
+  Settings,
+  ArrowLeft,
+  UserCheck,
+  KeyRound,
+  ShieldCheck,
+  CalendarDays,
+  Tablet,
+  Sun,
+  Moon,
+  Loader2,
+} from 'lucide-react';
+
+interface AdminDashboardProps {
+  onBackToKiosk: () => void;
+  onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
+}
+
+export const AdminDashboard: React.FC<AdminDashboardProps> = ({
+  onBackToKiosk,
+  onShowToast,
+}) => {
+  const { t } = useLanguage();
+
+  // Admin Portal Theme (Light / Dark)
+  const [adminTheme, setAdminTheme] = useState<'light' | 'dark'>(() => {
+    return (localStorage.getItem('admin_portal_theme') as 'light' | 'dark') || 'light';
+  });
+
+  const isDark = adminTheme === 'dark';
+
+  const toggleTheme = () => {
+    const next = isDark ? 'light' : 'dark';
+    setAdminTheme(next);
+    localStorage.setItem('admin_portal_theme', next);
+  };
+
+  // Active Navigation Tab: 'timecards' | 'employees' | 'punches' | 'devices'
+  const [activeTab, setActiveTab] = useState<'timecards' | 'employees' | 'punches' | 'devices'>('timecards');
+
+  // Data States
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [punches, setPunches] = useState<Punch[]>([]);
+  const [timecards, setTimecards] = useState<TimecardShift[]>([]);
+  const [totalHours, setTotalHours] = useState<number>(0);
+  const [completedShiftsCount, setCompletedShiftsCount] = useState<number>(0);
+  const [inProgressCount, setInProgressCount] = useState<number>(0);
+
+  const [devices, setDevices] = useState<AuthorizedDevice[]>([]);
+  const [isAuthRequired, setIsAuthRequired] = useState(false);
+  const [pairingCode, setPairingCode] = useState('SURESTAFF-2026');
+
+  const [settings, setSettings] = useState<SystemSettings | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Modal States
+  const [isEmployeeModalOpen, setIsEmployeeModalOpen] = useState(false);
+  const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const [resetPinEmployee, setResetPinEmployee] = useState<Employee | null>(null);
+  const [newResetPin, setNewResetPin] = useState('');
+  const [isResettingPin, setIsResettingPin] = useState(false);
+
+  // Load all dashboard data
+  const loadData = async () => {
+    setIsLoading(true);
+    try {
+      const [empRes, punchRes, timecardRes, deviceRes, setRes] = await Promise.all([
+        api.getEmployees(searchQuery),
+        api.getPunches({}),
+        api.getTimecards({}),
+        api.getAuthorizedDevices(),
+        api.getSettings(),
+      ]);
+
+      setEmployees(empRes.data || []);
+      setPunches(punchRes.data?.punches || []);
+      setTimecards(timecardRes.data?.shifts || []);
+      setTotalHours(timecardRes.data?.totalHours || 0);
+      setCompletedShiftsCount(timecardRes.data?.completedShiftsCount || 0);
+      setInProgressCount(timecardRes.data?.inProgressCount || 0);
+
+      setDevices(deviceRes.data?.devices || []);
+      setIsAuthRequired(Boolean(deviceRes.data?.isAuthRequired));
+      setPairingCode(deviceRes.data?.pairingCode || 'SURESTAFF-2026');
+
+      setSettings(setRes.data || null);
+    } catch (error: any) {
+      onShowToast(error.message || 'Failed to load dashboard data.', 'error');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, [searchQuery]);
+
+  // Employee Actions
+  const handleAddEmployee = () => {
+    setSelectedEmployee(null);
+    setIsEmployeeModalOpen(true);
+  };
+
+  const handleEditEmployee = (emp: Employee) => {
+    setSelectedEmployee(emp);
+    setIsEmployeeModalOpen(true);
+  };
+
+  const handleDeleteEmployee = async (id: number) => {
+    if (!window.confirm(t('delete_confirm'))) return;
+
+    try {
+      await api.deleteEmployee(id);
+      onShowToast('Employee deleted successfully.', 'success');
+      loadData();
+    } catch (error: any) {
+      onShowToast(error.message || 'Failed to delete employee.', 'error');
+    }
+  };
+
+  const handleResetPinSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetPinEmployee || !newResetPin.trim() || newResetPin.trim().length < 4) {
+      onShowToast(t('pin_min_length'), 'error');
+      return;
+    }
+
+    setIsResettingPin(true);
+    try {
+      await api.resetEmployeePin(resetPinEmployee.id, newResetPin.trim());
+      onShowToast(`PIN for ${resetPinEmployee.firstName} reset successfully.`, 'success');
+      setResetPinEmployee(null);
+      setNewResetPin('');
+    } catch (error: any) {
+      onShowToast(error.message || 'Failed to reset PIN.', 'error');
+    } finally {
+      setIsResettingPin(false);
+    }
+  };
+
+  const handleDeletePunch = async (id: number) => {
+    if (!window.confirm(t('delete_punch_confirm'))) return;
+
+    try {
+      await api.deletePunch(id);
+      onShowToast('Punch record deleted.', 'success');
+      loadData();
+    } catch (error: any) {
+      onShowToast(error.message || 'Failed to delete punch.', 'error');
+    }
+  };
+
+  const totalEmployees = employees.length;
+  const activeEmployees = employees.filter((e) => e.isActive).length;
+
+  return (
+    <div className={`min-h-screen transition-colors ${isDark ? 'bg-slate-900 text-slate-100' : 'bg-slate-100 text-slate-800'}`}>
+      {/* Top Navbar */}
+      <header className={`border-b sticky top-0 z-30 shadow-xs transition-colors ${isDark ? 'bg-slate-800/90 backdrop-blur-md border-slate-700' : 'bg-white border-slate-200'}`}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+          <div className="flex items-center space-x-4">
+            <button
+              onClick={onBackToKiosk}
+              className={`flex items-center space-x-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors border ${
+                isDark
+                  ? 'bg-slate-700 hover:bg-slate-600 text-slate-200 border-slate-600'
+                  : 'bg-slate-100 hover:bg-sky-50 text-slate-700 hover:text-sky-600 border-slate-200'
+              }`}
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back to Terminal</span>
+            </button>
+            <div className={`h-6 w-px ${isDark ? 'bg-slate-700' : 'bg-slate-200'}`} />
+            <div className="flex items-center space-x-2">
+              <ShieldCheck className="w-5 h-5 text-sky-400" />
+              <h1 className={`text-base sm:text-lg font-bold tracking-tight ${isDark ? 'text-white' : 'text-slate-800'}`}>
+                {settings?.companyName || t('company_name')}{' '}
+                <span className="text-slate-400 font-normal text-sm">| Admin Portal</span>
+              </h1>
+            </div>
+          </div>
+
+          {/* Quick Theme Switcher & Settings */}
+          <div className="flex items-center space-x-2">
+            <button
+              onClick={toggleTheme}
+              className={`p-2 rounded-lg transition-colors flex items-center space-x-1.5 text-xs font-medium ${
+                isDark ? 'text-amber-400 hover:bg-slate-700' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'
+              }`}
+              title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+
+            <button
+              onClick={() => setIsSettingsModalOpen(true)}
+              className={`p-2 rounded-lg transition-colors flex items-center space-x-1.5 text-xs font-medium ${
+                isDark ? 'text-slate-300 hover:bg-slate-700' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'
+              }`}
+              title="System Settings"
+            >
+              <Settings className="w-4 h-4" />
+              <span className="hidden sm:inline">{t('settings')}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content Area */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+        {/* Metric Summary Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+          {/* Total Worked Hours */}
+          <div
+            className={`p-5 rounded-2xl shadow-xs border transition-colors flex items-center justify-between ${
+              isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-800'
+            }`}
+          >
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Total Worked Hours
+              </p>
+              <h3 className="text-2xl sm:text-3xl font-bold text-sky-500 mt-1">
+                {totalHours.toFixed(1)}{' '}
+                <span className="text-xs text-slate-400 font-normal">hrs</span>
+              </h3>
+            </div>
+            <div className="w-12 h-12 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+              <Clock className="w-6 h-6" />
+            </div>
+          </div>
+
+          {/* Active Employees */}
+          <div
+            className={`p-5 rounded-2xl shadow-xs border transition-colors flex items-center justify-between ${
+              isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-800'
+            }`}
+          >
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Active Staff
+              </p>
+              <h3 className="text-2xl sm:text-3xl font-bold text-emerald-500 mt-1">
+                {activeEmployees}{' '}
+                <span className="text-xs text-slate-400 font-normal">/ {totalEmployees}</span>
+              </h3>
+            </div>
+            <div className="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <UserCheck className="w-6 h-6" />
+            </div>
+          </div>
+
+          {/* Total Employees */}
+          <div
+            className={`p-5 rounded-2xl shadow-xs border transition-colors flex items-center justify-between ${
+              isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-800'
+            }`}
+          >
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                SureStaff Roster
+              </p>
+              <h3 className="text-2xl sm:text-3xl font-bold mt-1">
+                {totalEmployees}{' '}
+                <span className="text-xs text-slate-400 font-normal">employees (001-013)</span>
+              </h3>
+            </div>
+            <div className="w-12 h-12 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 flex items-center justify-center">
+              <Users className="w-6 h-6" />
+            </div>
+          </div>
+        </div>
+
+        {/* Tab Navigation */}
+        <div className={`border-b ${isDark ? 'border-slate-700' : 'border-slate-200'}`}>
+          <nav className="flex space-x-6 sm:space-x-8 overflow-x-auto" aria-label="Tabs">
+            <button
+              onClick={() => setActiveTab('timecards')}
+              className={`py-3 px-1 border-b-2 font-semibold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
+                activeTab === 'timecards'
+                  ? 'border-sky-500 text-sky-500'
+                  : isDark
+                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                  : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+              }`}
+            >
+              <CalendarDays className="w-4 h-4" />
+              <span>Timecards (Hours Worked)</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('employees')}
+              className={`py-3 px-1 border-b-2 font-semibold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
+                activeTab === 'employees'
+                  ? 'border-sky-500 text-sky-500'
+                  : isDark
+                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                  : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              <span>{t('employees')} ({employees.length})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('punches')}
+              className={`py-3 px-1 border-b-2 font-semibold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
+                activeTab === 'punches'
+                  ? 'border-sky-500 text-sky-500'
+                  : isDark
+                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                  : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+              }`}
+            >
+              <Clock className="w-4 h-4" />
+              <span>Punch History ({punches.length})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('devices')}
+              className={`py-3 px-1 border-b-2 font-semibold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
+                activeTab === 'devices'
+                  ? 'border-sky-500 text-sky-500'
+                  : isDark
+                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                  : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+              }`}
+            >
+              <Tablet className="w-4 h-4" />
+              <span>Authorized Devices ({devices.length})</span>
+            </button>
+          </nav>
+        </div>
+
+        {/* Active Tab View */}
+        {activeTab === 'timecards' ? (
+          <TimecardsTable
+            shifts={timecards}
+            employees={employees}
+            totalHours={totalHours}
+            completedCount={completedShiftsCount}
+            inProgressCount={inProgressCount}
+            isLoading={isLoading}
+            isDark={isDark}
+            onRefresh={loadData}
+            onShowToast={onShowToast}
+          />
+        ) : activeTab === 'employees' ? (
+          <EmployeeTable
+            employees={employees}
+            searchQuery={searchQuery}
+            isDark={isDark}
+            onSearchChange={setSearchQuery}
+            onAddEmployee={handleAddEmployee}
+            onEditEmployee={handleEditEmployee}
+            onDeleteEmployee={handleDeleteEmployee}
+            onResetPin={(emp) => setResetPinEmployee(emp)}
+          />
+        ) : activeTab === 'devices' ? (
+          <AuthorizedDevicesTable
+            devices={devices}
+            isAuthRequired={isAuthRequired}
+            pairingCode={pairingCode}
+            isLoading={isLoading}
+            isDark={isDark}
+            onRefresh={loadData}
+            onShowToast={onShowToast}
+          />
+        ) : (
+          <PunchHistoryTable
+            punches={punches}
+            employees={employees}
+            isLoading={isLoading}
+            isDark={isDark}
+            onRefresh={loadData}
+            onDeletePunch={handleDeletePunch}
+            onShowToast={onShowToast}
+          />
+        )}
+      </main>
+
+      {/* Employee Add/Edit Modal */}
+      {isEmployeeModalOpen && (
+        <EmployeeModal
+          employee={selectedEmployee}
+          onSuccess={(msg) => {
+            onShowToast(msg, 'success');
+            loadData();
+          }}
+          onClose={() => setIsEmployeeModalOpen(false)}
+        />
+      )}
+
+      {/* System Settings Modal */}
+      {isSettingsModalOpen && (
+        <SettingsModal
+          currentSettings={settings}
+          currentTheme={adminTheme}
+          onThemeChange={(th) => setAdminTheme(th)}
+          onSuccess={(msg) => {
+            onShowToast(msg, 'success');
+            loadData();
+          }}
+          onClose={() => setIsSettingsModalOpen(false)}
+        />
+      )}
+
+      {/* Quick Reset PIN Modal */}
+      {resetPinEmployee && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+          <div
+            className={`rounded-2xl shadow-2xl p-6 sm:p-8 w-full max-w-sm mx-auto relative animate-success transition-colors ${
+              isDark ? 'bg-slate-800 text-white border border-slate-700' : 'bg-white text-slate-800'
+            }`}
+          >
+            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-3">
+              <KeyRound className="w-5 h-5" />
+            </div>
+            <h3 className={`text-lg font-bold text-center ${isDark ? 'text-white' : 'text-gray-800'}`}>
+              Reset Employee PIN
+            </h3>
+            <p className={`text-xs text-center mb-5 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>
+              Set a new PIN for <span className="font-semibold text-sky-400">{resetPinEmployee.firstName} {resetPinEmployee.lastName}</span> (Badge #{resetPinEmployee.badgeNumber})
+            </p>
+
+            <form onSubmit={handleResetPinSubmit} className="space-y-4">
+              <div>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoFocus
+                  maxLength={10}
+                  placeholder="New PIN (min 4 digits)"
+                  value={newResetPin}
+                  onChange={(e) => setNewResetPin(e.target.value)}
+                  className={`w-full px-4 py-2.5 rounded-lg text-center font-mono text-lg focus:ring-2 focus:ring-amber-500 focus:outline-none ${
+                    isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-gray-50 border border-gray-300 text-gray-800'
+                  }`}
+                  required
+                />
+              </div>
+
+              <div className="flex space-x-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetPinEmployee(null);
+                    setNewResetPin('');
+                  }}
+                  className={`flex-1 py-2.5 text-xs font-medium rounded-lg transition-colors ${
+                    isDark ? 'bg-slate-700 hover:bg-slate-600 text-slate-200' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'
+                  }`}
+                >
+                  {t('cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isResettingPin}
+                  className="flex-1 py-2.5 text-xs font-medium text-white bg-amber-600 hover:bg-amber-700 rounded-lg shadow-sm transition-colors flex items-center justify-center"
+                >
+                  {isResettingPin ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : 'Save PIN'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
