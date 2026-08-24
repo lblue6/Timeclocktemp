@@ -51,3 +51,6 @@ Thumbs.db
 # Temporary & Binary Files
 *.pdf
 scratch/
+__pycache__/
+*.py[cod]
+*$py.class

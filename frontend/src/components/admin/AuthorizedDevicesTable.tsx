@@ -120,7 +120,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-1 max-w-xl">
-                When enabled, only authorized devices (e.g. the factory iPad and manager PC) can open this app. Personal employee phones and unauthorized visitors will be blocked.
+                When enabled, only authorized devices (e.g. the factory Tablet and manager PC) can open this app. Personal employee phones and unauthorized visitors will be blocked.
               </p>
             </div>
           </div>
@@ -235,7 +235,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
                     <Tablet className="w-12 h-12 text-slate-400 mx-auto mb-3 opacity-50" />
                     <p className="text-base font-medium">No paired devices yet.</p>
                     <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-                      When your client opens the app on their iPad or PC for the first time and enters the Pairing Key, it will be listed here.
+                      When your client opens the app on their Tablet or PC for the first time and enters the Pairing Key, it will be listed here.
                     </p>
                   </td>
                 </tr>
@@ -325,9 +325,9 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
       >
         <Info className="w-5 h-5 text-sky-500 flex-shrink-0 mt-0.5" />
         <div className="space-y-1">
-          <p className="font-bold">Production Handover Guide (Client iPad & PC):</p>
+          <p className="font-bold">Production Handover Guide (Client Tablet & PC):</p>
           <p className={isDark ? 'text-sky-300 leading-relaxed' : 'text-sky-800 leading-relaxed'}>
-            When delivering this application to your client on their production devices, open the web app on their factory iPad, enter pairing key <span className="font-mono font-bold">{pairingCode}</span> and name it <em>"Factory iPad Terminal"</em>. Then enable the <strong>"Device Hardware Security Lock"</strong>. All unauthorized devices and personal employee phones will be immediately blocked from accessing the system.
+            When delivering this application to your client on their production devices, open the web app on their factory Tablet, enter pairing key <span className="font-mono font-bold">{pairingCode}</span> and name it <em>"Factory Tablet Terminal"</em>. Then enable the <strong>"Device Hardware Security Lock"</strong>. All unauthorized devices and personal employee phones will be immediately blocked from accessing the system.
           </p>
         </div>
       </div>

@@ -27,7 +27,7 @@ export const DevicePairingScreen: React.FC<DevicePairingScreenProps> = ({ onPair
     try {
       const response = await api.registerDevice(
         pairingCode.trim(),
-        deviceName.trim() || (deviceRole === 'ADMIN' ? 'Admin PC Workstation' : 'Factory iPad Terminal'),
+        deviceName.trim() || (deviceRole === 'ADMIN' ? 'Admin PC Workstation' : 'Factory Tablet Terminal'),
         deviceRole
       );
 
@@ -79,7 +79,7 @@ export const DevicePairingScreen: React.FC<DevicePairingScreenProps> = ({ onPair
                 }`}
               >
                 <Tablet className="w-5 h-5" />
-                <span className="text-xs">iPad / Terminal</span>
+                <span className="text-xs">Tablet / Terminal</span>
               </button>
 
               <button
@@ -106,7 +106,7 @@ export const DevicePairingScreen: React.FC<DevicePairingScreenProps> = ({ onPair
               type="text"
               value={deviceName}
               onChange={(e) => setDeviceName(e.target.value)}
-              placeholder={deviceRole === 'ADMIN' ? 'e.g. Office Manager PC' : 'e.g. Warehouse Floor iPad'}
+              placeholder={deviceRole === 'ADMIN' ? 'e.g. Office Manager PC' : 'e.g. Warehouse Floor Tablet'}
               className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:ring-2 focus:ring-sky-500 focus:bg-white focus:outline-none"
             />
           </div>
