@@ -10,6 +10,7 @@ import {
   PunchType,
 } from '../types';
 import { EmployeeService } from './employeeService';
+import { SSEService } from './sseService';
 
 /**
  * Service managing attendance punch records, automatic Sign In/Out transitions,
@@ -200,6 +201,15 @@ export class PunchService {
       punchedAt: nowIso,
       notes,
     };
+
+    // Broadcast real-time SSE event to all connected dashboards
+    SSEService.broadcast('PUNCH_CREATED', {
+      punch,
+      employeeName: `${employee.firstName} ${employee.lastName}`,
+      formattedTime,
+      punchType,
+      shiftDuration,
+    });
 
     return {
       punch,
@@ -543,7 +553,7 @@ export class PunchService {
       WHERE p.id = ?
     `).get(id) as any;
 
-    return {
+    const punch: Punch = {
       id: updated.id,
       employeeId: updated.employee_id,
       badgeNumber: updated.badge_number,
@@ -552,6 +562,10 @@ export class PunchService {
       punchedAt: updated.punched_at,
       notes: updated.notes,
     };
+
+    SSEService.broadcast('PUNCH_UPDATED', { punch });
+
+    return punch;
   }
 
   /**
@@ -628,6 +642,8 @@ export class PunchService {
       throw new Error(`Failed to generate updated shift for ${employee.firstName} ${employee.lastName} on ${date}.`);
     }
 
+    SSEService.broadcast('SHIFT_UPDATED', { shift });
+
     return shift;
   }
 
@@ -636,7 +652,11 @@ export class PunchService {
    */
   public static deletePunch(id: number): boolean {
     const result = db.prepare('DELETE FROM punches WHERE id = ?').run(id);
-    return result.changes > 0;
+    const success = result.changes > 0;
+    if (success) {
+      SSEService.broadcast('PUNCH_DELETED', { punchId: id });
+    }
+    return success;
   }
 
   /**
@@ -646,6 +666,7 @@ export class PunchService {
   public static resetAllPunches(): { deletedCount: number; resetAt: string } {
     const info = db.prepare('DELETE FROM punches').run();
     const now = new Date().toISOString();
+    SSEService.broadcast('PUNCH_RESET', { resetAt: now });
     return {
       deletedCount: info.changes,
       resetAt: now,

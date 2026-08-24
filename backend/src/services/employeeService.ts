@@ -6,6 +6,7 @@ import {
   CreateEmployeeDTO,
   UpdateEmployeeDTO,
 } from '../types';
+import { SSEService } from './sseService';
 
 /**
  * Service handling Employee business logic, validation, and data persistence.
@@ -124,6 +125,7 @@ export class EmployeeService {
 
     const created = EmployeeService.getById(Number(result.lastInsertRowid));
     if (!created) throw new Error('Failed to retrieve newly created employee.');
+    SSEService.broadcast('EMPLOYEE_UPDATED', { action: 'create', employee: created });
     return created;
   }
 
@@ -180,6 +182,7 @@ export class EmployeeService {
 
     const updated = EmployeeService.getById(id);
     if (!updated) throw new Error('Failed to retrieve updated employee.');
+    SSEService.broadcast('EMPLOYEE_UPDATED', { action: 'update', employee: updated });
     return updated;
   }
 
@@ -188,7 +191,11 @@ export class EmployeeService {
    */
   public static delete(id: number): boolean {
     const result = db.prepare('DELETE FROM employees WHERE id = ?').run(id);
-    return result.changes > 0;
+    const success = result.changes > 0;
+    if (success) {
+      SSEService.broadcast('EMPLOYEE_UPDATED', { action: 'delete', employeeId: id });
+    }
+    return success;
   }
 
   /**
@@ -220,7 +227,11 @@ export class EmployeeService {
       WHERE id = ?
     `).run(newHash, new Date().toISOString(), employee.id);
 
-    return result.changes > 0;
+    const success = result.changes > 0;
+    if (success) {
+      SSEService.broadcast('EMPLOYEE_UPDATED', { action: 'changePin', badgeNumber });
+    }
+    return success;
   }
 
   /**
@@ -238,7 +249,11 @@ export class EmployeeService {
       WHERE id = ?
     `).run(newHash, new Date().toISOString(), employeeId);
 
-    return result.changes > 0;
+    const success = result.changes > 0;
+    if (success) {
+      SSEService.broadcast('EMPLOYEE_UPDATED', { action: 'adminResetPin', employeeId });
+    }
+    return success;
   }
 
   /**

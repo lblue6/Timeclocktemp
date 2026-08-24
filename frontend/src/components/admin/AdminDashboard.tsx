@@ -74,9 +74,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [newResetPin, setNewResetPin] = useState('');
   const [isResettingPin, setIsResettingPin] = useState(false);
 
-  // Load all dashboard data
-  const loadData = async () => {
-    setIsLoading(true);
+  // Load all dashboard data with optional silent background refresh
+  const loadData = async (silent = false) => {
+    if (!silent) {
+      setIsLoading(true);
+    }
     try {
       const [empRes, punchRes, timecardRes, deviceRes, setRes] = await Promise.all([
         api.getEmployees(searchQuery),
@@ -99,14 +101,65 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       setSettings(setRes.data || null);
     } catch (error: any) {
-      onShowToast(error.message || 'Failed to load dashboard data.', 'error');
+      if (!silent) {
+        onShowToast(error.message || 'Failed to load dashboard data.', 'error');
+      }
     } finally {
-      setIsLoading(false);
+      if (!silent) {
+        setIsLoading(false);
+      }
     }
   };
 
+  // Initial load and live real-time auto-synchronization
   useEffect(() => {
+    // Initial fetch
     loadData();
+
+    // 1. Cross-tab instant local sync
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel('timeclock_sync');
+      channel.onmessage = () => {
+        loadData(true);
+      };
+    } catch (err) {
+      // Ignore if unsupported in environment
+    }
+
+    // 2. Real-time Server-Sent Events (SSE) stream listener
+    let eventSource: EventSource | null = null;
+    try {
+      eventSource = new EventSource('/api/events');
+
+      const handleLiveEvent = () => {
+        loadData(true);
+      };
+
+      eventSource.addEventListener('PUNCH_CREATED', handleLiveEvent);
+      eventSource.addEventListener('PUNCH_UPDATED', handleLiveEvent);
+      eventSource.addEventListener('SHIFT_UPDATED', handleLiveEvent);
+      eventSource.addEventListener('PUNCH_DELETED', handleLiveEvent);
+      eventSource.addEventListener('PUNCH_RESET', handleLiveEvent);
+      eventSource.addEventListener('EMPLOYEE_UPDATED', handleLiveEvent);
+
+      eventSource.onerror = () => {
+        // EventSource will automatically attempt reconnection
+      };
+    } catch (err) {
+      console.warn('SSE stream connection warning:', err);
+    }
+
+    // 3. Fallback interval polling every 20 seconds
+    const fallbackPoll = setInterval(() => {
+      loadData(true);
+    }, 20000);
+
+    return () => {
+      channel?.close();
+      eventSource?.close();
+      clearInterval(fallbackPoll);
+    };
   }, [searchQuery]);
 
   // Employee Actions

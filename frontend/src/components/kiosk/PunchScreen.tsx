@@ -97,6 +97,15 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
       const response = await api.createPunch(cleanBadge, cleanPin, undefined, undefined, language);
 
       if (response.success && response.data) {
+        // Broadcast instant cross-tab sync event
+        try {
+          const channel = new BroadcastChannel('timeclock_sync');
+          channel.postMessage({ type: 'PUNCH_SYNC', badge: cleanBadge });
+          channel.close();
+        } catch (e) {
+          // Ignore if unsupported
+        }
+
         onPunchSuccess({
           formattedTime: response.formattedTime,
           employeeName: response.employeeName,

@@ -4,6 +4,7 @@ import { PunchController } from '../controllers/punchController';
 import { AuthController } from '../controllers/authController';
 import { SettingsController } from '../controllers/settingsController';
 import { DeviceController } from '../controllers/deviceController';
+import { SSEService } from '../services/sseService';
 
 const router = Router();
 
@@ -55,5 +56,12 @@ router.post('/employees/:id/reset-pin', EmployeeController.resetPin);
 // ==========================================
 router.get('/settings', SettingsController.get);
 router.put('/settings', SettingsController.update);
+
+// ==========================================
+// 7. Real-Time Server-Sent Events (SSE) Stream
+// ==========================================
+router.get('/events', (req, res) => {
+  SSEService.addClient(req, res);
+});
 
 export default router;
