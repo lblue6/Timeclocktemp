@@ -5,8 +5,9 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   server: {
-    host: true, // Exposes server on local network (e.g. for iPad / tablets on same Wi-Fi)
+    host: "0.0.0.0", // Binds explicitly to all IPv4 interfaces for tablet access
     port: 3000,
+    strictPort: true,
     allowedHosts: true, // Allows tunnel domains (localtunnel, ngrok, etc.) without host header blocking
     proxy: {
       "/api": {

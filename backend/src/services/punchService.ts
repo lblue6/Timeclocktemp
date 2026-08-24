@@ -82,21 +82,44 @@ export class PunchService {
 
     // 1. Authenticate employee credentials
     const employee = EmployeeService.verifyCredentials(dto.badgeNumber, dto.pin, lang);
-    const nowIso = new Date().toISOString();
-    const nowTime = Date.now();
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const nowTime = now.getTime();
+    const todayDateStr = nowIso.split('T')[0]; // 'YYYY-MM-DD'
+    const todayStart = `${todayDateStr}T00:00:00.000Z`;
+    const todayEnd = `${todayDateStr}T23:59:59.999Z`;
 
-    // 2. Check for duplicate punch within cooldown threshold (e.g. 60 seconds)
+    // 2. Query all punches for this employee on TODAY's calendar date
+    const todayPunches = db.prepare(`
+      SELECT id, punch_type, punched_at, notes
+      FROM punches
+      WHERE employee_id = ? AND punched_at >= ? AND punched_at <= ?
+      ORDER BY punched_at ASC
+    `).all(employee.id, todayStart, todayEnd) as { id: number; punch_type: string; punched_at: string; notes?: string }[];
+
+    const todayInPunch = todayPunches.find((p) => p.punch_type === 'IN');
+    const todayOutPunch = todayPunches.find((p) => p.punch_type === 'OUT');
+
+    // 3. Strict 1 Shift Per Day Rule:
+    // If the employee already has BOTH an IN and an OUT punch on today's date,
+    // their shift is 100% completed. Block any further punches for today!
+    if (todayInPunch && todayOutPunch) {
+      if (lang === 'es') {
+        throw new Error('Ya ha completado su turno de hoy (Entrada y Salida registradas).');
+      } else if (lang === 'fr') {
+        throw new Error("Vous avez déjà terminé votre quart de travail pour aujourd'hui (Entrée et Sortie enregistrées).");
+      } else {
+        throw new Error('You have already completed your shift (Sign In and Sign Out) for today.');
+      }
+    }
+
+    // 4. Check for rapid duplicate punch within cooldown threshold (e.g. 60 seconds)
     const thresholdSecondsRow = db.prepare(`
       SELECT value FROM settings WHERE key = 'duplicate_punch_threshold_seconds'
     `).get() as { value: string } | undefined;
     const thresholdSeconds = thresholdSecondsRow ? parseInt(thresholdSecondsRow.value, 10) : 60;
 
-    const lastPunch = db.prepare(`
-      SELECT id, punch_type, punched_at FROM punches
-      WHERE employee_id = ?
-      ORDER BY punched_at DESC
-      LIMIT 1
-    `).get(employee.id) as { id: number; punch_type: string; punched_at: string } | undefined;
+    const lastPunch = todayPunches.length > 0 ? todayPunches[todayPunches.length - 1] : undefined;
 
     if (lastPunch) {
       const lastPunchTime = new Date(lastPunch.punched_at).getTime();
@@ -114,15 +137,15 @@ export class PunchService {
       }
     }
 
-    // 3. Auto-detect Sign IN vs Sign OUT:
-    let punchType: PunchType = dto.punchType || (lastPunch?.punch_type === 'IN' ? 'OUT' : 'IN');
+    // 5. Determine Punch Type for Today:
+    // - If no IN punch exists today -> punchType = 'IN' (Sign In)
+    // - If IN punch already exists today and no OUT punch exists -> punchType = 'OUT' (Sign Out)
+    let punchType: PunchType = dto.punchType || (todayInPunch ? 'OUT' : 'IN');
 
-    // 4. Enforce 1-Hour Minimum Lock between Sign IN and Sign OUT:
-    // If the employee is currently Signed IN and attempts to Sign OUT,
-    // prevent the punch until at least 1 full hour (3600 seconds) has passed.
-    if (punchType === 'OUT' && lastPunch?.punch_type === 'IN') {
-      const lastPunchTime = new Date(lastPunch.punched_at).getTime();
-      const elapsedSeconds = Math.floor((nowTime - lastPunchTime) / 1000);
+    // 6. If attempting Sign OUT, enforce the 1-Hour Minimum Lock since Sign IN:
+    if (punchType === 'OUT' && todayInPunch) {
+      const inPunchTime = new Date(todayInPunch.punched_at).getTime();
+      const elapsedSeconds = Math.floor((nowTime - inPunchTime) / 1000);
 
       const minSignOutThresholdRow = db.prepare(`
         SELECT value FROM settings WHERE key = 'min_sign_out_threshold_seconds'
@@ -130,7 +153,7 @@ export class PunchService {
       const minSignOutThreshold = minSignOutThresholdRow ? parseInt(minSignOutThresholdRow.value, 10) : 3600;
 
       if (elapsedSeconds < minSignOutThreshold) {
-        const inTimeFormatted = new Date(lastPunch.punched_at).toLocaleTimeString('en-US', {
+        const inTimeFormatted = new Date(todayInPunch.punched_at).toLocaleTimeString('en-US', {
           hour: 'numeric',
           minute: '2-digit',
           hour12: true,
@@ -156,8 +179,8 @@ export class PunchService {
     let shiftDuration: string | undefined = undefined;
     let notes = dto.notes;
 
-    if (punchType === 'OUT' && lastPunch?.punch_type === 'IN') {
-      const durationMs = Math.max(0, new Date(nowIso).getTime() - new Date(lastPunch.punched_at).getTime());
+    if (punchType === 'OUT' && todayInPunch) {
+      const durationMs = Math.max(0, new Date(nowIso).getTime() - new Date(todayInPunch.punched_at).getTime());
       const { hoursDecimal, formattedDuration } = PunchService.calculateWorkedHours(durationMs);
 
       shiftDuration = `${hoursDecimal} hrs`;
