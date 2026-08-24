@@ -109,34 +109,6 @@ npm run dev
 
 ---
 
-## 🔐 Default Credentials & Seeding
-
-The database initializes automatically on first run with default settings and the SURESTAFF employee roster.
-
-### Default Admin Access
-- **Admin Access**: Click the **Admin Portal** button in the upper-right corner or the shield icon in the footer.
-- **Default Admin PIN**: `1234`
-- **Master Pairing Key**: `SURESTAFF-2026`
-
-### Sample Employee Badges (001 - 013)
-| Badge # | Name | Department | Role | Default PIN |
-| :--- | :--- | :--- | :--- | :--- |
-| **001** | Gilberto Arellano | Temporary Staff | Production Worker | `1234` |
-| **002** | Luis Garcias | Temporary Staff | Production Worker | `1234` |
-| **003** | Yonatan Garcias | Temporary Staff | Production Worker | `1234` |
-| **004** | Carlos Gomez | Temporary Staff | Production Worker | `1234` |
-| **005** | Miguel Gonzalez | Temporary Staff | Production Worker | `1234` |
-| **006** | Jader Leon | Temporary Staff | Production Worker | `1234` |
-| **007** | Ricardo Madrigal | Temporary Staff | Production Worker | `1234` |
-| **008** | Luis Ramirez | Temporary Staff | Production Worker | `1234` |
-| **009** | Yordani Reyes | Temporary Staff | Production Worker | `1234` |
-| **010** | David Vazquez | Temporary Staff | Production Worker | `1234` |
-| **011** | Fernando Vazquez | Temporary Staff | Production Worker | `1234` |
-| **012** | Ricardo Vazquez | Temporary Staff | Production Worker | `1234` |
-| **013** | Brayan Murcia | Temporary Staff | Production Worker | `1234` |
-
----
-
 ## 📦 Project Structure
 
 ```
