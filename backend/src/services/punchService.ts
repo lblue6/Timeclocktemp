@@ -11,6 +11,7 @@ import {
 } from '../types';
 import { EmployeeService } from './employeeService';
 import { SSEService } from './sseService';
+import { formatLocalDate, getLocalDayRange } from '../utils/dateUtils';
 
 /**
  * Service managing attendance punch records, automatic Sign In/Out transitions,
@@ -85,11 +86,11 @@ export class PunchService {
     const now = new Date();
     const nowIso = now.toISOString();
     const nowTime = now.getTime();
-    const todayDateStr = nowIso.split('T')[0]; // 'YYYY-MM-DD'
-    const todayStart = `${todayDateStr}T00:00:00.000Z`;
-    const todayEnd = `${todayDateStr}T23:59:59.999Z`;
+    
+    // Timezone-aware local calendar day range (00:00:00 to 23:59:59 local time)
+    const { startIso: todayStart, endIso: todayEnd } = getLocalDayRange(now);
 
-    // 2. Query all punches for this employee on TODAY's calendar date
+    // 2. Query all punches for this employee on TODAY's local calendar date
     const todayPunches = db.prepare(`
       SELECT id, punch_type, punched_at, notes
       FROM punches
@@ -101,15 +102,15 @@ export class PunchService {
     const todayOutPunch = todayPunches.find((p) => p.punch_type === 'OUT');
 
     // 3. Strict 1 Shift Per Day Rule:
-    // If the employee already has BOTH an IN and an OUT punch on today's date,
-    // their shift is 100% completed. Block any further punches for today!
+    // If the employee already has BOTH an IN and an OUT punch on today's local calendar date,
+    // their shift is 100% completed. Block any further punches until midnight (12:00 AM)!
     if (todayInPunch && todayOutPunch) {
       if (lang === 'es') {
-        throw new Error('Ya ha completado su turno de hoy (Entrada y Salida registradas).');
+        throw new Error('Ya ha completado su turno de hoy (Entrada y Salida registradas). Podrá registrar un nuevo turno a partir de las 12:00 AM de mañana.');
       } else if (lang === 'fr') {
-        throw new Error("Vous avez déjà terminé votre quart de travail pour aujourd'hui (Entrée et Sortie enregistrées).");
+        throw new Error("Vous avez déjà terminé votre quart de travail pour aujourd'hui (Entrée et Sortie enregistrées). Vous pourrez enregistrer un nouveau quart à partir de 00h00 demain.");
       } else {
-        throw new Error('You have already completed your shift (Sign In and Sign Out) for today.');
+        throw new Error('You have already completed your shift (Sign In and Sign Out) for today. New punches will be allowed starting tomorrow at 12:00 AM.');
       }
     }
 
@@ -286,25 +287,28 @@ export class PunchService {
       countParams.push(filters.badgeNumber.trim());
     }
 
-    // Exact single date filter
+    // Exact single date filter (Local Calendar Day: 00:00:00 to 23:59:59)
     if (filters.date) {
+      const { startIso, endIso } = getLocalDayRange(filters.date);
       query += ' AND p.punched_at >= ? AND p.punched_at <= ?';
       countQuery += ' AND p.punched_at >= ? AND p.punched_at <= ?';
-      params.push(filters.date + 'T00:00:00.000Z', filters.date + 'T23:59:59.999Z');
-      countParams.push(filters.date + 'T00:00:00.000Z', filters.date + 'T23:59:59.999Z');
+      params.push(startIso, endIso);
+      countParams.push(startIso, endIso);
     } else {
       if (filters.startDate) {
+        const { startIso } = getLocalDayRange(filters.startDate);
         query += ' AND p.punched_at >= ?';
         countQuery += ' AND p.punched_at >= ?';
-        params.push(filters.startDate + (filters.startDate.includes('T') ? '' : 'T00:00:00.000Z'));
-        countParams.push(filters.startDate + (filters.startDate.includes('T') ? '' : 'T00:00:00.000Z'));
+        params.push(startIso);
+        countParams.push(startIso);
       }
 
       if (filters.endDate) {
+        const { endIso } = getLocalDayRange(filters.endDate);
         query += ' AND p.punched_at <= ?';
         countQuery += ' AND p.punched_at <= ?';
-        params.push(filters.endDate + (filters.endDate.includes('T') ? '' : 'T23:59:59.999Z'));
-        countParams.push(filters.endDate + (filters.endDate.includes('T') ? '' : 'T23:59:59.999Z'));
+        params.push(endIso);
+        countParams.push(endIso);
       }
     }
 
@@ -360,17 +364,20 @@ export class PunchService {
     }
 
     if (filters.date) {
+      const { startIso, endIso } = getLocalDayRange(filters.date);
       query += ' AND p.punched_at >= ? AND p.punched_at <= ?';
-      params.push(filters.date + 'T00:00:00.000Z', filters.date + 'T23:59:59.999Z');
+      params.push(startIso, endIso);
     } else {
       if (filters.startDate) {
+        const { startIso } = getLocalDayRange(filters.startDate);
         query += ' AND p.punched_at >= ?';
-        params.push(filters.startDate + (filters.startDate.includes('T') ? '' : 'T00:00:00.000Z'));
+        params.push(startIso);
       }
 
       if (filters.endDate) {
+        const { endIso } = getLocalDayRange(filters.endDate);
         query += ' AND p.punched_at <= ?';
-        params.push(filters.endDate + (filters.endDate.includes('T') ? '' : 'T23:59:59.999Z'));
+        params.push(endIso);
       }
     }
 
@@ -378,11 +385,11 @@ export class PunchService {
 
     const rows = db.prepare(query).all(...params) as any[];
 
-    // Group punches by composite key: `${employee_id}_${date}`
+    // Group punches by composite key: `${employee_id}_${date}` in local calendar timezone
     const dailyEmpMap = new Map<string, { employeeId: number; employeeName: string; badgeNumber: string; date: string; punches: any[] }>();
 
     for (const row of rows) {
-      const dateStr = new Date(row.punched_at).toISOString().split('T')[0];
+      const dateStr = formatLocalDate(row.punched_at);
       const key = `${row.employee_id}_${dateStr}`;
 
       if (!dailyEmpMap.has(key)) {
@@ -602,8 +609,7 @@ export class PunchService {
       throw new Error(`Employee #${employeeId} not found.`);
     }
 
-    const dayStart = `${date}T00:00:00.000Z`;
-    const dayEnd = `${date}T23:59:59.999Z`;
+    const { startIso: dayStart, endIso: dayEnd } = getLocalDayRange(date);
 
     // Fetch existing punches for this employee on this date
     const dayPunches = db.prepare(`

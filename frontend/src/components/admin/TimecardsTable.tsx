@@ -17,6 +17,7 @@ import {
   X,
   Loader2,
 } from 'lucide-react';
+import { formatLocalDate, stepLocalDate, formatToTimeInput } from '../../utils/dateUtils';
 
 interface TimecardsTableProps {
   shifts: TimecardShift[];
@@ -31,24 +32,13 @@ interface TimecardsTableProps {
 }
 
 /**
- * Helper to extract HH:mm local format from an ISO string.
- */
-function formatToTimeInput(isoString?: string): string {
-  if (!isoString) return '';
-  const d = new Date(isoString);
-  if (isNaN(d.getTime())) return '';
-  const hours = d.getHours().toString().padStart(2, '0');
-  const minutes = d.getMinutes().toString().padStart(2, '0');
-  return `${hours}:${minutes}`;
-}
-
-/**
  * Helper to combine YYYY-MM-DD date and HH:mm time into an ISO string.
  */
 function combineDateAndTime(dateStr: string, timeStr: string): string {
   if (!timeStr) return '';
   const [hours, minutes] = timeStr.split(':');
-  const d = new Date(dateStr + 'T00:00:00');
+  const parts = dateStr.split('T')[0].split('-');
+  const d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
   d.setHours(parseInt(hours, 10), parseInt(minutes, 10), 0, 0);
   return d.toISOString();
 }
@@ -111,10 +101,8 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
   const [editNotes, setEditNotes] = useState<string>('');
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
-  // Selected single date (defaults to today)
-  const [selectedDate, setSelectedDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
-  );
+  // Selected single date (defaults to today in local calendar timezone)
+  const [selectedDate, setSelectedDate] = useState<string>(formatLocalDate());
 
   // Range dates
   const [startDate, setStartDate] = useState<string>('');
@@ -124,19 +112,15 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
 
   // Daily Navigation helpers
   const handlePreviousDay = () => {
-    const d = new Date(selectedDate + 'T12:00:00Z');
-    d.setDate(d.getDate() - 1);
-    setSelectedDate(d.toISOString().split('T')[0]);
+    setSelectedDate((prev) => stepLocalDate(prev, -1));
   };
 
   const handleNextDay = () => {
-    const d = new Date(selectedDate + 'T12:00:00Z');
-    d.setDate(d.getDate() + 1);
-    setSelectedDate(d.toISOString().split('T')[0]);
+    setSelectedDate((prev) => stepLocalDate(prev, 1));
   };
 
   const handleToday = () => {
-    setSelectedDate(new Date().toISOString().split('T')[0]);
+    setSelectedDate(formatLocalDate());
   };
 
   // Filter shifts based on active mode

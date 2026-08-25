@@ -16,6 +16,7 @@ import {
   X,
   Loader2,
 } from 'lucide-react';
+import { formatLocalDate, stepLocalDate, formatToDateTimeLocal } from '../../utils/dateUtils';
 
 interface PunchHistoryTableProps {
   punches: Punch[];
@@ -25,21 +26,6 @@ interface PunchHistoryTableProps {
   onRefresh: () => void;
   onDeletePunch: (id: number) => void;
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
-}
-
-/**
- * Formats an ISO string to a datetime-local input string (YYYY-MM-DDTHH:mm).
- */
-function formatToDateTimeLocal(isoString?: string): string {
-  if (!isoString) return '';
-  const d = new Date(isoString);
-  if (isNaN(d.getTime())) return '';
-  const YYYY = d.getFullYear();
-  const MM = (d.getMonth() + 1).toString().padStart(2, '0');
-  const DD = d.getDate().toString().padStart(2, '0');
-  const hh = d.getHours().toString().padStart(2, '0');
-  const mm = d.getMinutes().toString().padStart(2, '0');
-  return `${YYYY}-${MM}-${DD}T${hh}:${mm}`;
 }
 
 export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
@@ -55,9 +41,7 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
 
   // View Mode: 'all' | 'daily' | 'range'
   const [viewMode, setViewMode] = useState<'all' | 'daily' | 'range'>('daily');
-  const [selectedDate, setSelectedDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
-  );
+  const [selectedDate, setSelectedDate] = useState<string>(formatLocalDate());
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('');
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
@@ -71,15 +55,11 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
   const handlePreviousDay = () => {
-    const d = new Date(selectedDate + 'T12:00:00Z');
-    d.setDate(d.getDate() - 1);
-    setSelectedDate(d.toISOString().split('T')[0]);
+    setSelectedDate((prev) => stepLocalDate(prev, -1));
   };
 
   const handleNextDay = () => {
-    const d = new Date(selectedDate + 'T12:00:00Z');
-    d.setDate(d.getDate() + 1);
-    setSelectedDate(d.toISOString().split('T')[0]);
+    setSelectedDate((prev) => stepLocalDate(prev, 1));
   };
 
   const filteredPunches = punches.filter((p) => {
@@ -87,7 +67,7 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
       return false;
     }
 
-    const punchDate = new Date(p.punchedAt).toISOString().split('T')[0];
+    const punchDate = formatLocalDate(p.punchedAt);
 
     if (viewMode === 'daily') {
       return punchDate === selectedDate;
@@ -190,7 +170,7 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
             </button>
 
             <button
-              onClick={() => setSelectedDate(new Date().toISOString().split('T')[0])}
+              onClick={() => setSelectedDate(formatLocalDate())}
               className="px-3 py-1.5 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-sky-600 dark:text-sky-300 rounded-lg text-xs font-bold hover:bg-sky-100 transition-colors"
             >
               Today

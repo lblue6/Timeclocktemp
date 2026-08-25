@@ -1,26 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { PunchService } from '../services/punchService';
 import { CreatePunchDTO, UpdatePunchDTO, UpdateShiftDTO } from '../types';
-
-/**
- * Computes the start (Monday) and end (Sunday) dates of the work week for a given date.
- */
-function getWeekRange(dateStr?: string): { weekStart: string; weekEnd: string } {
-  const d = dateStr ? new Date(dateStr + 'T12:00:00Z') : new Date();
-  const day = d.getDay(); // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
-  const diffToMonday = (day === 0 ? -6 : 1) - day;
-
-  const monday = new Date(d);
-  monday.setDate(d.getDate() + diffToMonday);
-
-  const sunday = new Date(monday);
-  sunday.setDate(monday.getDate() + 6);
-
-  return {
-    weekStart: monday.toISOString().split('T')[0],
-    weekEnd: sunday.toISOString().split('T')[0],
-  };
-}
+import { getWeekRange, formatLocalDate } from '../utils/dateUtils';
 
 /**
  * Controller handling Time Clock punches, Sign In/Out, history queries, and Timecard payroll exports.
