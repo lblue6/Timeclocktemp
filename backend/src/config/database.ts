@@ -44,10 +44,22 @@ export function initializeDatabase(): void {
       badge_number TEXT NOT NULL,
       punch_type TEXT NOT NULL DEFAULT 'IN',
       punched_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      raw_punched_at DATETIME,
       notes TEXT,
       FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
     );
   `);
+
+  // Safe migration for existing databases: ensure raw_punched_at column exists
+  try {
+    const tableInfo = db.prepare(`PRAGMA table_info(punches)`).all() as { name: string }[];
+    const hasRawPunchedAt = tableInfo.some((col) => col.name === 'raw_punched_at');
+    if (!hasRawPunchedAt) {
+      db.exec(`ALTER TABLE punches ADD COLUMN raw_punched_at DATETIME;`);
+    }
+  } catch (err) {
+    console.error('Error migrating punches table schema:', err);
+  }
 
   // 3. Create settings table
   db.exec(`
@@ -103,6 +115,14 @@ function seedDefaultSettings(): void {
     min_sign_out_threshold_seconds: '3600', // 1 hour minimum required before allowing Sign Out
     require_device_authorization: '0', // Defaults to 0 for seamless local dev/demo testing
     kiosk_pairing_code: 'SURESTAFF-2026', // Pairing key for production binding
+    // Punch Time Rounding & Grace Windows defaults
+    enable_punch_rounding: '1',
+    shift_start_time: '06:00',
+    sign_in_early_grace_minutes: '10',
+    sign_in_late_grace_minutes: '5',
+    shift_end_time: '16:30',
+    sign_out_early_grace_minutes: '5',
+    sign_out_late_grace_minutes: '10',
   };
 
   for (const [key, value] of Object.entries(defaults)) {

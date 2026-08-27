@@ -39,6 +39,7 @@ export interface Punch {
   employeeName?: string;
   punchType: PunchType;
   punchedAt: string;
+  rawPunchedAt?: string;
   notes?: string;
 }
 
@@ -47,6 +48,7 @@ export interface UpdatePunchInput {
   badgeNumber?: string;
   punchType?: PunchType;
   punchedAt?: string;
+  rawPunchedAt?: string;
   notes?: string;
 }
 
@@ -99,6 +101,14 @@ export interface SystemSettings {
   duplicatePunchThresholdSeconds: number;
   requireDeviceAuthorization: boolean;
   kioskPairingCode: string;
+  // Punch Time Rounding & Grace Windows
+  enablePunchRounding: boolean;
+  shiftStartTime: string;
+  signInEarlyGraceMinutes: number;
+  signInLateGraceMinutes: number;
+  shiftEndTime: string;
+  signOutEarlyGraceMinutes: number;
+  signOutLateGraceMinutes: number;
 }
 
 export type SupportedLanguage = 'en' | 'es' | 'fr';

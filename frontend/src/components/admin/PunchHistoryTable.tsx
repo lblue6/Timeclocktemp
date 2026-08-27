@@ -385,13 +385,23 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
                           />
                         ) : (
                           <>
-                            <div className={`font-semibold ${isDark ? 'text-white' : 'text-slate-800'}`}>
-                              {date.toLocaleTimeString('en-US', {
-                                hour: 'numeric',
-                                minute: '2-digit',
-                                second: '2-digit',
-                                hour12: true,
-                              })}
+                            <div className={`font-semibold flex items-center flex-wrap gap-1.5 ${isDark ? 'text-white' : 'text-slate-800'}`}>
+                              <span>
+                                {date.toLocaleTimeString('en-US', {
+                                  hour: 'numeric',
+                                  minute: '2-digit',
+                                  second: '2-digit',
+                                  hour12: true,
+                                })}
+                              </span>
+                              {punch.rawPunchedAt && Math.abs(new Date(punch.rawPunchedAt).getTime() - date.getTime()) >= 30000 && (
+                                <span
+                                  className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-300 border border-sky-200 dark:border-sky-800"
+                                  title={`Actual punch: ${new Date(punch.rawPunchedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true })}`}
+                                >
+                                  Snapped (Real: {new Date(punch.rawPunchedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })})
+                                </span>
+                              )}
                             </div>
                             <div className="text-xs text-slate-400">
                               {date.toLocaleDateString('en-US', {

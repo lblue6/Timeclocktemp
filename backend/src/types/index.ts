@@ -57,6 +57,7 @@ export interface Punch {
   employeeName?: string;
   punchType: PunchType;
   punchedAt: string;
+  rawPunchedAt?: string;
   notes?: string;
 }
 
@@ -73,6 +74,7 @@ export interface UpdatePunchDTO {
   badgeNumber?: string;
   punchType?: PunchType;
   punchedAt?: string;
+  rawPunchedAt?: string;
   notes?: string;
 }
 
@@ -129,6 +131,16 @@ export interface AuthorizedDevice {
   createdAt: string;
 }
 
+export interface PunchRoundingConfig {
+  enablePunchRounding: boolean;
+  shiftStartTime: string; // e.g. "06:00"
+  signInEarlyGraceMinutes: number; // e.g. 10
+  signInLateGraceMinutes: number; // e.g. 5
+  shiftEndTime: string; // e.g. "16:30"
+  signOutEarlyGraceMinutes: number; // e.g. 5
+  signOutLateGraceMinutes: number; // e.g. 10
+}
+
 export interface SystemSettings {
   companyName: string;
   punchSuccessTimeoutSeconds: number;
@@ -137,4 +149,12 @@ export interface SystemSettings {
   duplicatePunchThresholdSeconds: number;
   requireDeviceAuthorization: boolean;
   kioskPairingCode: string;
+  // Punch Time Rounding & Grace Windows
+  enablePunchRounding: boolean;
+  shiftStartTime: string;
+  signInEarlyGraceMinutes: number;
+  signInLateGraceMinutes: number;
+  shiftEndTime: string;
+  signOutEarlyGraceMinutes: number;
+  signOutLateGraceMinutes: number;
 }

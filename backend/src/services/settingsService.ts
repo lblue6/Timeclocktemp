@@ -24,6 +24,14 @@ export class SettingsService {
       duplicatePunchThresholdSeconds: parseInt(map.duplicate_punch_threshold_seconds || '60', 10),
       requireDeviceAuthorization: map.require_device_authorization === '1',
       kioskPairingCode: map.kiosk_pairing_code || 'SURESTAFF-2026',
+      // Punch Time Rounding & Grace Windows
+      enablePunchRounding: map.enable_punch_rounding !== undefined ? map.enable_punch_rounding === '1' : true,
+      shiftStartTime: map.shift_start_time || '06:00',
+      signInEarlyGraceMinutes: parseInt(map.sign_in_early_grace_minutes || '10', 10),
+      signInLateGraceMinutes: parseInt(map.sign_in_late_grace_minutes || '5', 10),
+      shiftEndTime: map.shift_end_time || '16:30',
+      signOutEarlyGraceMinutes: parseInt(map.sign_out_early_grace_minutes || '5', 10),
+      signOutLateGraceMinutes: parseInt(map.sign_out_late_grace_minutes || '10', 10),
     };
   }
 
@@ -50,6 +58,28 @@ export class SettingsService {
     }
     if (settings.kioskPairingCode !== undefined) {
       updateStmt.run('kiosk_pairing_code', settings.kioskPairingCode.trim().toUpperCase());
+    }
+    // Punch Time Rounding & Grace Windows
+    if (settings.enablePunchRounding !== undefined) {
+      updateStmt.run('enable_punch_rounding', settings.enablePunchRounding ? '1' : '0');
+    }
+    if (settings.shiftStartTime !== undefined) {
+      updateStmt.run('shift_start_time', settings.shiftStartTime.trim());
+    }
+    if (settings.signInEarlyGraceMinutes !== undefined) {
+      updateStmt.run('sign_in_early_grace_minutes', String(Math.max(0, settings.signInEarlyGraceMinutes)));
+    }
+    if (settings.signInLateGraceMinutes !== undefined) {
+      updateStmt.run('sign_in_late_grace_minutes', String(Math.max(0, settings.signInLateGraceMinutes)));
+    }
+    if (settings.shiftEndTime !== undefined) {
+      updateStmt.run('shift_end_time', settings.shiftEndTime.trim());
+    }
+    if (settings.signOutEarlyGraceMinutes !== undefined) {
+      updateStmt.run('sign_out_early_grace_minutes', String(Math.max(0, settings.signOutEarlyGraceMinutes)));
+    }
+    if (settings.signOutLateGraceMinutes !== undefined) {
+      updateStmt.run('sign_out_late_grace_minutes', String(Math.max(0, settings.signOutLateGraceMinutes)));
     }
   }
 

@@ -1,3 +1,5 @@
+import { PunchType, PunchRoundingConfig } from '../types';
+
 /**
  * =============================================================================
  * Date and Time Utilities for Employee Time Clock System
@@ -103,5 +105,87 @@ export function getWeekRange(dateInput?: string | Date): { weekStart: string; we
   return {
     weekStart: formatLocalDate(monday),
     weekEnd: formatLocalDate(sunday),
+  };
+}
+
+export interface PunchRoundingResult {
+  effectiveDate: Date;
+  effectiveIso: string;
+  isRounded: boolean;
+  targetTimeStr?: string;
+}
+
+/**
+ * Applies punch time rounding and grace window rules according to system configuration.
+ *
+ * Example:
+ * - Shift Start: 06:00, Early Grace: 10m, Late Grace: 5m
+ *   A punch between 05:50 and 06:05 snaps to 06:00:00.000.
+ * - Shift End: 16:30, Early Grace: 5m, Late Grace: 10m
+ *   A punch between 16:25 and 16:40 snaps to 16:30:00.000.
+ */
+export function applyPunchRounding(
+  dateInput: Date | string,
+  punchType: PunchType,
+  config: PunchRoundingConfig
+): PunchRoundingResult {
+  const actualDate = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
+  if (!config.enablePunchRounding || isNaN(actualDate.getTime())) {
+    return {
+      effectiveDate: actualDate,
+      effectiveIso: actualDate.toISOString(),
+      isRounded: false,
+    };
+  }
+
+  const year = actualDate.getFullYear();
+  const month = actualDate.getMonth();
+  const day = actualDate.getDate();
+
+  let targetTimeString = '';
+  let earlyGraceMinutes = 0;
+  let lateGraceMinutes = 0;
+
+  if (punchType === 'IN') {
+    targetTimeString = config.shiftStartTime || '06:00';
+    earlyGraceMinutes = Math.max(0, config.signInEarlyGraceMinutes || 0);
+    lateGraceMinutes = Math.max(0, config.signInLateGraceMinutes || 0);
+  } else if (punchType === 'OUT') {
+    targetTimeString = config.shiftEndTime || '16:30';
+    earlyGraceMinutes = Math.max(0, config.signOutEarlyGraceMinutes || 0);
+    lateGraceMinutes = Math.max(0, config.signOutLateGraceMinutes || 0);
+  } else {
+    return {
+      effectiveDate: actualDate,
+      effectiveIso: actualDate.toISOString(),
+      isRounded: false,
+    };
+  }
+
+  const [targetHourStr, targetMinuteStr] = targetTimeString.split(':');
+  const targetHour = parseInt(targetHourStr, 10) || 0;
+  const targetMinute = parseInt(targetMinuteStr, 10) || 0;
+
+  // Target Date object on today's local date
+  const targetDate = new Date(year, month, day, targetHour, targetMinute, 0, 0);
+  const windowStartDate = new Date(targetDate.getTime() - earlyGraceMinutes * 60 * 1000);
+  const windowEndDate = new Date(targetDate.getTime() + lateGraceMinutes * 60 * 1000);
+
+  const actualTime = actualDate.getTime();
+
+  // If actual punch falls within [windowStartDate, windowEndDate] inclusive
+  if (actualTime >= windowStartDate.getTime() && actualTime <= windowEndDate.getTime()) {
+    return {
+      effectiveDate: targetDate,
+      effectiveIso: targetDate.toISOString(),
+      isRounded: true,
+      targetTimeStr: targetTimeString,
+    };
+  }
+
+  return {
+    effectiveDate: actualDate,
+    effectiveIso: actualDate.toISOString(),
+    isRounded: false,
   };
 }

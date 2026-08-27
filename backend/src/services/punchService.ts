@@ -11,7 +11,8 @@ import {
 } from '../types';
 import { EmployeeService } from './employeeService';
 import { SSEService } from './sseService';
-import { formatLocalDate, getLocalDayRange } from '../utils/dateUtils';
+import { SettingsService } from './settingsService';
+import { formatLocalDate, getLocalDayRange, applyPunchRounding } from '../utils/dateUtils';
 
 /**
  * Service managing attendance punch records, automatic Sign In/Out transitions,
@@ -138,12 +139,15 @@ export class PunchService {
       }
     }
 
-    // 5. Determine Punch Type for Today:
+    // 5. Retrieve system settings for rounding & minimum locks
+    const settings = SettingsService.getSettings();
+
+    // 6. Determine Punch Type for Today:
     // - If no IN punch exists today -> punchType = 'IN' (Sign In)
     // - If IN punch already exists today and no OUT punch exists -> punchType = 'OUT' (Sign Out)
     let punchType: PunchType = dto.punchType || (todayInPunch ? 'OUT' : 'IN');
 
-    // 6. If attempting Sign OUT, enforce the 1-Hour Minimum Lock since Sign IN:
+    // 7. If attempting Sign OUT, enforce the 1-Hour Minimum Lock since Sign IN:
     if (punchType === 'OUT' && todayInPunch) {
       const inPunchTime = new Date(todayInPunch.punched_at).getTime();
       const elapsedSeconds = Math.floor((nowTime - inPunchTime) / 1000);
@@ -177,39 +181,53 @@ export class PunchService {
       }
     }
 
+    // 8. Apply Punch Rounding & Grace Windows
+    const roundingResult = applyPunchRounding(now, punchType, settings);
+    const effectiveIso = roundingResult.effectiveIso;
+    const rawIso = nowIso;
+
     let shiftDuration: string | undefined = undefined;
     let notes = dto.notes;
 
     if (punchType === 'OUT' && todayInPunch) {
-      const durationMs = Math.max(0, new Date(nowIso).getTime() - new Date(todayInPunch.punched_at).getTime());
+      const durationMs = Math.max(0, new Date(effectiveIso).getTime() - new Date(todayInPunch.punched_at).getTime());
       const { hoursDecimal, formattedDuration } = PunchService.calculateWorkedHours(durationMs);
 
       shiftDuration = `${hoursDecimal} hrs`;
       if (!notes) {
-        notes = `Sign Out (${formattedDuration} - ${hoursDecimal} hrs worked)`;
+        if (roundingResult.isRounded) {
+          notes = `Sign Out (${formattedDuration} - ${hoursDecimal} hrs worked - Snapped to ${roundingResult.targetTimeStr})`;
+        } else {
+          notes = `Sign Out (${formattedDuration} - ${hoursDecimal} hrs worked)`;
+        }
       }
     } else if (punchType === 'IN') {
       if (!notes) {
-        notes = 'Sign In';
+        if (roundingResult.isRounded) {
+          notes = `Sign In (Snapped to ${roundingResult.targetTimeStr})`;
+        } else {
+          notes = 'Sign In';
+        }
       }
     }
 
-    // 4. Save punch record into SQLite
+    // 9. Save punch record into SQLite with both effective and raw timestamps
     const insertStmt = db.prepare(`
-      INSERT INTO punches (employee_id, badge_number, punch_type, punched_at, notes)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO punches (employee_id, badge_number, punch_type, punched_at, raw_punched_at, notes)
+      VALUES (?, ?, ?, ?, ?, ?)
     `);
 
     const result = insertStmt.run(
       employee.id,
       employee.badgeNumber,
       punchType,
-      nowIso,
+      effectiveIso,
+      rawIso,
       notes || null
     );
 
-    // 5. Format return time (e.g., "4:30 PM")
-    const dateObj = new Date(nowIso);
+    // 10. Format return display time (from effective adjusted time)
+    const dateObj = new Date(effectiveIso);
     const formattedTime = dateObj.toLocaleTimeString('en-US', {
       hour: 'numeric',
       minute: '2-digit',
@@ -222,7 +240,8 @@ export class PunchService {
       badgeNumber: employee.badgeNumber,
       employeeName: `${employee.firstName} ${employee.lastName}`,
       punchType,
-      punchedAt: nowIso,
+      punchedAt: effectiveIso,
+      rawPunchedAt: rawIso,
       notes,
     };
 
@@ -257,7 +276,7 @@ export class PunchService {
     offset?: number;
   }): PunchQueryResult {
     let query = `
-      SELECT p.id, p.employee_id, p.badge_number, p.punch_type, p.punched_at, p.notes,
+      SELECT p.id, p.employee_id, p.badge_number, p.punch_type, p.punched_at, p.raw_punched_at, p.notes,
              (e.first_name || ' ' || e.last_name) AS employee_name
       FROM punches p
       JOIN employees e ON p.employee_id = e.id
@@ -330,6 +349,7 @@ export class PunchService {
       employeeName: r.employee_name,
       punchType: r.punch_type as PunchType,
       punchedAt: r.punched_at,
+      rawPunchedAt: r.raw_punched_at || r.punched_at,
       notes: r.notes,
     }));
 
@@ -544,7 +564,7 @@ export class PunchService {
    */
   public static updatePunch(id: number, dto: UpdatePunchDTO): Punch {
     const existing = db.prepare(`
-      SELECT p.id, p.employee_id, p.badge_number, p.punch_type, p.punched_at, p.notes,
+      SELECT p.id, p.employee_id, p.badge_number, p.punch_type, p.punched_at, p.raw_punched_at, p.notes,
              (e.first_name || ' ' || e.last_name) AS employee_name
       FROM punches p
       JOIN employees e ON p.employee_id = e.id
@@ -567,16 +587,17 @@ export class PunchService {
 
     const punchType = dto.punchType || existing.punch_type;
     const punchedAt = dto.punchedAt || existing.punched_at;
+    const rawPunchedAt = dto.rawPunchedAt !== undefined ? dto.rawPunchedAt : (existing.raw_punched_at || existing.punched_at);
     const notes = dto.notes !== undefined ? dto.notes : existing.notes;
 
     db.prepare(`
       UPDATE punches
-      SET employee_id = ?, badge_number = ?, punch_type = ?, punched_at = ?, notes = ?
+      SET employee_id = ?, badge_number = ?, punch_type = ?, punched_at = ?, raw_punched_at = ?, notes = ?
       WHERE id = ?
-    `).run(employeeId, badgeNumber, punchType, punchedAt, notes, id);
+    `).run(employeeId, badgeNumber, punchType, punchedAt, rawPunchedAt, notes, id);
 
     const updated = db.prepare(`
-      SELECT p.id, p.employee_id, p.badge_number, p.punch_type, p.punched_at, p.notes,
+      SELECT p.id, p.employee_id, p.badge_number, p.punch_type, p.punched_at, p.raw_punched_at, p.notes,
              (e.first_name || ' ' || e.last_name) AS employee_name
       FROM punches p
       JOIN employees e ON p.employee_id = e.id
@@ -590,6 +611,7 @@ export class PunchService {
       employeeName: updated.employee_name,
       punchType: updated.punch_type as PunchType,
       punchedAt: updated.punched_at,
+      rawPunchedAt: updated.raw_punched_at || updated.punched_at,
       notes: updated.notes,
     };
 

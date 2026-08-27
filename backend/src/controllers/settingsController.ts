@@ -16,13 +16,32 @@ export class SettingsController {
 
   public static update = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { companyName, punchSuccessTimeoutSeconds, duplicatePunchThresholdSeconds, allowSelfPinChange } = req.body;
+      const {
+        companyName,
+        punchSuccessTimeoutSeconds,
+        duplicatePunchThresholdSeconds,
+        allowSelfPinChange,
+        enablePunchRounding,
+        shiftStartTime,
+        signInEarlyGraceMinutes,
+        signInLateGraceMinutes,
+        shiftEndTime,
+        signOutEarlyGraceMinutes,
+        signOutLateGraceMinutes,
+      } = req.body;
 
       SettingsService.updateSettings({
         companyName,
-        punchSuccessTimeoutSeconds: punchSuccessTimeoutSeconds ? parseInt(punchSuccessTimeoutSeconds, 10) : undefined,
-        duplicatePunchThresholdSeconds: duplicatePunchThresholdSeconds ? parseInt(duplicatePunchThresholdSeconds, 10) : undefined,
+        punchSuccessTimeoutSeconds: punchSuccessTimeoutSeconds !== undefined ? parseInt(punchSuccessTimeoutSeconds, 10) : undefined,
+        duplicatePunchThresholdSeconds: duplicatePunchThresholdSeconds !== undefined ? parseInt(duplicatePunchThresholdSeconds, 10) : undefined,
         allowSelfPinChange,
+        enablePunchRounding: enablePunchRounding !== undefined ? Boolean(enablePunchRounding) : undefined,
+        shiftStartTime,
+        signInEarlyGraceMinutes: signInEarlyGraceMinutes !== undefined ? parseInt(signInEarlyGraceMinutes, 10) : undefined,
+        signInLateGraceMinutes: signInLateGraceMinutes !== undefined ? parseInt(signInLateGraceMinutes, 10) : undefined,
+        shiftEndTime,
+        signOutEarlyGraceMinutes: signOutEarlyGraceMinutes !== undefined ? parseInt(signOutEarlyGraceMinutes, 10) : undefined,
+        signOutLateGraceMinutes: signOutLateGraceMinutes !== undefined ? parseInt(signOutLateGraceMinutes, 10) : undefined,
       });
 
       const updated = SettingsService.getSettings();
