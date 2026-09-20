@@ -2,7 +2,7 @@
 # Generated for Employee Time Clock & Management System
 
 app = "timeclock-surestaff"
-primary_region = "iad"
+primary_region = "ord"
 
 [build]
   dockerfile = "Dockerfile"
