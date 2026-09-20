@@ -44,27 +44,27 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ onSuccess, onC
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-      <div className="bg-white rounded-xl shadow-2xl p-8 w-full max-w-sm mx-auto relative animate-success">
+      <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-sm mx-auto relative animate-success border border-slate-200">
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100 transition-colors"
+          className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 p-1.5 rounded-full hover:bg-slate-100 transition-colors"
         >
           <X className="w-5 h-5" />
         </button>
 
-        <div className="w-12 h-12 rounded-full bg-sky-100 text-sky-600 flex items-center justify-center mx-auto mb-4">
+        <div className="w-12 h-12 rounded-xl bg-sky-50 text-sky-700 border border-sky-200/80 flex items-center justify-center mx-auto mb-4">
           <Lock className="w-6 h-6" />
         </div>
 
-        <h3 className="text-xl font-bold text-gray-800 text-center mb-1">
+        <h3 className="text-xl font-bold text-slate-900 text-center mb-1">
           {t('admin_access')}
         </h3>
-        <p className="text-xs text-gray-500 text-center mb-6">
+        <p className="text-xs text-slate-600 font-medium text-center mb-6">
           {t('enter_admin_pin')}
         </p>
 
         {error && (
-          <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium text-center">
+          <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold text-center">
             {error}
           </div>
         )}
@@ -79,13 +79,13 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ onSuccess, onC
               onChange={(e) => setPin(e.target.value)}
               placeholder="••••"
               maxLength={10}
-              className="kiosk-input text-center text-2xl tracking-widest pr-12"
+              className="w-full px-4 py-3 bg-white border border-slate-300 rounded-xl text-slate-900 text-center text-2xl tracking-widest pr-12 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 shadow-2xs focus:outline-none font-bold"
               required
             />
             <button
               type="button"
               onClick={() => setShowPin(!showPin)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-gray-400 hover:text-gray-600 transition-colors focus:outline-none"
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-slate-600 transition-colors focus:outline-none"
               title={showPin ? 'Hide PIN' : 'Show PIN'}
             >
               {showPin ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
@@ -95,7 +95,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ onSuccess, onC
           <button
             type="submit"
             disabled={isLoading}
-            className="kiosk-button w-full"
+            className="w-full py-3 px-6 bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white font-bold rounded-xl shadow-xs transition-colors flex items-center justify-center"
           >
             {isLoading ? (
               <Loader2 className="w-5 h-5 animate-spin text-white" />

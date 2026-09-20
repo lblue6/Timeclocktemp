@@ -131,15 +131,15 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
       <div className="bg-white rounded-xl shadow-2xl p-8 sm:p-10 w-full max-w-[420px] mx-auto animate-fadeIn">
         {/* Header: Company Name, Centered Subtitle, & Live Date/Time */}
         <div className="text-center mb-6">
-          <h1 className="text-2xl sm:text-[26px] font-medium text-slate-700 tracking-tight">
+          <h1 className="text-2xl sm:text-[26px] font-semibold text-slate-800 tracking-tight">
             {companyName || 'Fibre Drum Sales , Inc.'}
           </h1>
 
-          <p className="text-sm sm:text-base text-slate-500 font-medium tracking-wide mt-1">
+          <p className="text-sm sm:text-base text-slate-600 font-semibold tracking-wide mt-1">
             Temporary Employee
           </p>
 
-          <p className="text-sm sm:text-base text-slate-400 font-light mt-1">
+          <p className="text-sm sm:text-base text-slate-500 font-medium mt-1">
             {currentDateTime || 'Wed, Aug 19 5:57 AM'}
           </p>
         </div>
@@ -148,7 +148,7 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
         <form onSubmit={handlePunch} className="space-y-4">
           {/* Badge Number Field */}
           <div>
-            <label className="block text-slate-700 text-sm font-normal mb-1.5 text-left">
+            <label className="block text-slate-700 text-sm font-semibold mb-1.5 text-left">
               {t('badge_number')}
             </label>
             <input
@@ -161,7 +161,7 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
                 setBadgeNumber(e.target.value);
                 if (error) setError(null);
               }}
-              className="w-full px-3.5 py-2.5 bg-white border border-[#B0D5EC] rounded-md text-slate-800 text-base focus:outline-none focus:ring-2 focus:ring-[#00A3FF] focus:border-transparent transition-all"
+              className="w-full px-3.5 py-2.5 bg-white border border-[#B0D5EC] rounded-md text-slate-900 text-base focus:outline-none focus:ring-2 focus:ring-[#00A3FF] focus:border-transparent transition-all font-bold"
               disabled={isLoading}
               required
             />
@@ -169,7 +169,7 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
 
           {/* PIN Number Field with Eye Show/Hide Toggle */}
           <div>
-            <label className="block text-slate-700 text-sm font-normal mb-1.5 text-left">
+            <label className="block text-slate-700 text-sm font-semibold mb-1.5 text-left">
               {t('pin_number')}
             </label>
             <div className="relative">
@@ -182,7 +182,7 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
                   setPin(e.target.value);
                   if (error) setError(null);
                 }}
-                className="w-full px-3.5 py-2.5 bg-white border border-[#B0D5EC] rounded-md text-slate-800 text-base focus:outline-none focus:ring-2 focus:ring-[#00A3FF] focus:border-transparent transition-all pr-10"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#B0D5EC] rounded-md text-slate-900 text-base focus:outline-none focus:ring-2 focus:ring-[#00A3FF] focus:border-transparent transition-all pr-10"
                 disabled={isLoading}
                 required
               />
@@ -199,7 +199,7 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
 
           {/* Localized Language Selector (Language / Idioma / Langue) */}
           <div>
-            <label className="block text-slate-700 text-sm font-normal mb-1.5 text-left">
+            <label className="block text-slate-700 text-sm font-semibold mb-1.5 text-left">
               {t('language_label')}
             </label>
             <div className="relative">
@@ -209,7 +209,7 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
                   setLanguage(e.target.value as SupportedLanguage);
                   if (error) setError(null);
                 }}
-                className="w-full px-3.5 py-2.5 bg-white border border-[#B0D5EC] rounded-md text-slate-700 text-base appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#00A3FF] focus:border-transparent pr-10"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#B0D5EC] rounded-md text-slate-800 text-base appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#00A3FF] focus:border-transparent pr-10 font-medium"
                 disabled={isLoading}
               >
                 <option value="en">English</option>

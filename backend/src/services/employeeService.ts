@@ -262,7 +262,7 @@ export class EmployeeService {
   public static verifyCredentials(badgeNumber: string, pin: string, lang: 'en' | 'es' | 'fr' = 'en'): Employee {
     const employee = EmployeeService.getRawByBadge(badgeNumber);
     if (!employee) {
-      if (lang === 'es') throw new Error('Número de placa incorrecto.');
+      if (lang === 'es') throw new Error('Número de Tarjeta incorrecto.');
       if (lang === 'fr') throw new Error('Numéro de badge incorrect.');
       throw new Error('Invalid Badge Number.');
     }
@@ -276,7 +276,7 @@ export class EmployeeService {
     const isMatch = bcrypt.compareSync(pin.trim(), employee.pinHash);
     if (!isMatch) {
       if (lang === 'es') throw new Error('Número de PIN incorrecto.');
-      if (lang === 'fr') throw new Error('Numéro PIN incorrect.');
+      if (lang === 'fr') throw new Error('Code PIN incorrect.');
       throw new Error('Invalid PIN Number.');
     }
 

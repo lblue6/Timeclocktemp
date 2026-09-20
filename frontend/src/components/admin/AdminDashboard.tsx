@@ -221,9 +221,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const activeEmployees = employees.filter((e) => e.isActive).length;
 
   return (
-    <div className={`min-h-screen transition-colors ${isDark ? 'bg-slate-900 text-slate-100' : 'bg-slate-100 text-slate-800'}`}>
+    <div className={`min-h-screen transition-colors ${isDark ? 'bg-slate-900 text-slate-100' : 'bg-[#F1F5F9] text-slate-900'}`}>
       {/* Top Navbar */}
-      <header className={`border-b sticky top-0 z-30 shadow-xs transition-colors ${isDark ? 'bg-slate-800/90 backdrop-blur-md border-slate-700' : 'bg-white border-slate-200'}`}>
+      <header className={`border-b sticky top-0 z-30 shadow-xs transition-colors ${isDark ? 'bg-slate-800/90 backdrop-blur-md border-slate-700' : 'bg-white border-slate-200/90'}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center space-x-4">
             <button
@@ -231,18 +231,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               className={`flex items-center space-x-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors border ${
                 isDark
                   ? 'bg-slate-700 hover:bg-slate-600 text-slate-200 border-slate-600'
-                  : 'bg-slate-100 hover:bg-sky-50 text-slate-700 hover:text-sky-600 border-slate-200'
+                  : 'bg-slate-50 hover:bg-sky-50 text-slate-700 hover:text-sky-700 border-slate-300 shadow-2xs'
               }`}
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Back to Terminal</span>
             </button>
-            <div className={`h-6 w-px ${isDark ? 'bg-slate-700' : 'bg-slate-200'}`} />
+            <div className={`h-6 w-px ${isDark ? 'bg-slate-700' : 'bg-slate-300'}`} />
             <div className="flex items-center space-x-2">
-              <ShieldCheck className="w-5 h-5 text-sky-400" />
-              <h1 className={`text-base sm:text-lg font-bold tracking-tight ${isDark ? 'text-white' : 'text-slate-800'}`}>
+              <ShieldCheck className="w-5 h-5 text-sky-500" />
+              <h1 className={`text-base sm:text-lg font-bold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
                 {settings?.companyName || t('company_name')}{' '}
-                <span className="text-slate-400 font-normal text-sm">| Admin Portal</span>
+                <span className={isDark ? 'text-slate-400 font-normal text-sm' : 'text-slate-500 font-medium text-sm'}>| Admin Portal</span>
               </h1>
             </div>
           </div>
@@ -251,8 +251,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="flex items-center space-x-2">
             <button
               onClick={toggleTheme}
-              className={`p-2 rounded-lg transition-colors flex items-center space-x-1.5 text-xs font-medium ${
-                isDark ? 'text-amber-400 hover:bg-slate-700' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'
+              className={`p-2 rounded-lg transition-colors flex items-center space-x-1.5 text-xs font-semibold border ${
+                isDark
+                  ? 'text-amber-400 hover:bg-slate-700 border-slate-700'
+                  : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100 border-slate-300 bg-white shadow-2xs'
               }`}
               title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             >
@@ -261,8 +263,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <button
               onClick={() => setIsSettingsModalOpen(true)}
-              className={`p-2 rounded-lg transition-colors flex items-center space-x-1.5 text-xs font-medium ${
-                isDark ? 'text-slate-300 hover:bg-slate-700' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'
+              className={`p-2 rounded-lg transition-colors flex items-center space-x-1.5 text-xs font-semibold border ${
+                isDark
+                  ? 'text-slate-300 hover:bg-slate-700 border-slate-700'
+                  : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100 border-slate-300 bg-white shadow-2xs'
               }`}
               title="System Settings"
             >
@@ -280,19 +284,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {/* Total Worked Hours */}
           <div
             className={`p-5 rounded-2xl shadow-xs border transition-colors flex items-center justify-between ${
-              isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-800'
+              isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200/90 text-slate-900 shadow-sm'
             }`}
           >
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <p className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                 Total Worked Hours
               </p>
-              <h3 className="text-2xl sm:text-3xl font-bold text-sky-500 mt-1">
+              <h3 className="text-2xl sm:text-3xl font-extrabold text-sky-600 dark:text-sky-400 mt-1">
                 {totalHours.toFixed(1)}{' '}
-                <span className="text-xs text-slate-400 font-normal">hrs</span>
+                <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>hrs</span>
               </h3>
             </div>
-            <div className="w-12 h-12 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-xl bg-sky-100/80 dark:bg-sky-950/60 text-sky-700 dark:text-sky-400 flex items-center justify-center border border-sky-200/60 dark:border-transparent">
               <Clock className="w-6 h-6" />
             </div>
           </div>
@@ -300,19 +304,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {/* Active Employees */}
           <div
             className={`p-5 rounded-2xl shadow-xs border transition-colors flex items-center justify-between ${
-              isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-800'
+              isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200/90 text-slate-900 shadow-sm'
             }`}
           >
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <p className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                 Active Staff
               </p>
-              <h3 className="text-2xl sm:text-3xl font-bold text-emerald-500 mt-1">
+              <h3 className="text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
                 {activeEmployees}{' '}
-                <span className="text-xs text-slate-400 font-normal">/ {totalEmployees}</span>
+                <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>/ {totalEmployees}</span>
               </h3>
             </div>
-            <div className="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-xl bg-emerald-100/80 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center border border-emerald-200/60 dark:border-transparent">
               <UserCheck className="w-6 h-6" />
             </div>
           </div>
@@ -320,35 +324,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {/* Total Employees */}
           <div
             className={`p-5 rounded-2xl shadow-xs border transition-colors flex items-center justify-between ${
-              isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-800'
+              isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200/90 text-slate-900 shadow-sm'
             }`}
           >
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <p className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                 SureStaff Roster
               </p>
-              <h3 className="text-2xl sm:text-3xl font-bold mt-1">
+              <h3 className={`text-2xl sm:text-3xl font-extrabold mt-1 ${isDark ? 'text-white' : 'text-slate-900'}`}>
                 {totalEmployees}{' '}
-                <span className="text-xs text-slate-400 font-normal">employees (001-013)</span>
+                <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>employees (001-013)</span>
               </h3>
             </div>
-            <div className="w-12 h-12 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 flex items-center justify-center border border-slate-200/80 dark:border-transparent">
               <Users className="w-6 h-6" />
             </div>
           </div>
         </div>
 
         {/* Tab Navigation */}
-        <div className={`border-b ${isDark ? 'border-slate-700' : 'border-slate-200'}`}>
+        <div className={`border-b ${isDark ? 'border-slate-700' : 'border-slate-300'}`}>
           <nav className="flex space-x-6 sm:space-x-8 overflow-x-auto" aria-label="Tabs">
             <button
               onClick={() => setActiveTab('timecards')}
-              className={`py-3 px-1 border-b-2 font-semibold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
+              className={`py-3 px-1 border-b-2 font-bold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
                 activeTab === 'timecards'
-                  ? 'border-sky-500 text-sky-500'
+                  ? 'border-sky-600 text-sky-600 dark:border-sky-400 dark:text-sky-400'
                   : isDark
                   ? 'border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600'
-                  : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-400 font-semibold'
               }`}
             >
               <CalendarDays className="w-4 h-4" />
@@ -357,12 +361,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <button
               onClick={() => setActiveTab('employees')}
-              className={`py-3 px-1 border-b-2 font-semibold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
+              className={`py-3 px-1 border-b-2 font-bold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
                 activeTab === 'employees'
-                  ? 'border-sky-500 text-sky-500'
+                  ? 'border-sky-600 text-sky-600 dark:border-sky-400 dark:text-sky-400'
                   : isDark
                   ? 'border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600'
-                  : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-400 font-semibold'
               }`}
             >
               <Users className="w-4 h-4" />
@@ -371,12 +375,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <button
               onClick={() => setActiveTab('punches')}
-              className={`py-3 px-1 border-b-2 font-semibold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
+              className={`py-3 px-1 border-b-2 font-bold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
                 activeTab === 'punches'
-                  ? 'border-sky-500 text-sky-500'
+                  ? 'border-sky-600 text-sky-600 dark:border-sky-400 dark:text-sky-400'
                   : isDark
                   ? 'border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600'
-                  : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-400 font-semibold'
               }`}
             >
               <Clock className="w-4 h-4" />
@@ -385,12 +389,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <button
               onClick={() => setActiveTab('devices')}
-              className={`py-3 px-1 border-b-2 font-semibold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
+              className={`py-3 px-1 border-b-2 font-bold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
                 activeTab === 'devices'
-                  ? 'border-sky-500 text-sky-500'
+                  ? 'border-sky-600 text-sky-600 dark:border-sky-400 dark:text-sky-400'
                   : isDark
                   ? 'border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600'
-                  : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-400 font-semibold'
               }`}
             >
               <Tablet className="w-4 h-4" />
@@ -477,17 +481,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
           <div
             className={`rounded-2xl shadow-2xl p-6 sm:p-8 w-full max-w-sm mx-auto relative animate-success transition-colors ${
-              isDark ? 'bg-slate-800 text-white border border-slate-700' : 'bg-white text-slate-800'
+              isDark ? 'bg-slate-800 text-white border border-slate-700' : 'bg-white text-slate-900 border border-slate-200 shadow-xl'
             }`}
           >
-            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 flex items-center justify-center mx-auto mb-3 border border-amber-200 dark:border-transparent">
               <KeyRound className="w-5 h-5" />
             </div>
-            <h3 className={`text-lg font-bold text-center ${isDark ? 'text-white' : 'text-gray-800'}`}>
+            <h3 className={`text-lg font-bold text-center ${isDark ? 'text-white' : 'text-slate-900'}`}>
               Reset Employee PIN
             </h3>
-            <p className={`text-xs text-center mb-5 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>
-              Set a new PIN for <span className="font-semibold text-sky-400">{resetPinEmployee.firstName} {resetPinEmployee.lastName}</span> (Badge #{resetPinEmployee.badgeNumber})
+            <p className={`text-xs text-center mb-5 ${isDark ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
+              Set a new PIN for <span className={`font-bold ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>{resetPinEmployee.firstName} {resetPinEmployee.lastName}</span> (Badge #{resetPinEmployee.badgeNumber})
             </p>
 
             <form onSubmit={handleResetPinSubmit} className="space-y-4">
@@ -501,7 +505,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   value={newResetPin}
                   onChange={(e) => setNewResetPin(e.target.value)}
                   className={`w-full px-4 py-2.5 rounded-lg text-center font-mono text-lg focus:ring-2 focus:ring-amber-500 focus:outline-none ${
-                    isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-gray-50 border border-gray-300 text-gray-800'
+                    isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-slate-300 text-slate-900 shadow-2xs'
                   }`}
                   required
                 />
@@ -514,8 +518,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     setResetPinEmployee(null);
                     setNewResetPin('');
                   }}
-                  className={`flex-1 py-2.5 text-xs font-medium rounded-lg transition-colors ${
-                    isDark ? 'bg-slate-700 hover:bg-slate-600 text-slate-200' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'
+                  className={`flex-1 py-2.5 text-xs font-semibold rounded-lg transition-colors border ${
+                    isDark ? 'bg-slate-700 hover:bg-slate-600 text-slate-200 border-slate-600' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300 shadow-2xs'
                   }`}
                 >
                   {t('cancel')}
@@ -523,7 +527,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <button
                   type="submit"
                   disabled={isResettingPin}
-                  className="flex-1 py-2.5 text-xs font-medium text-white bg-amber-600 hover:bg-amber-700 rounded-lg shadow-sm transition-colors flex items-center justify-center"
+                  className="flex-1 py-2.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg shadow-sm transition-colors flex items-center justify-center"
                 >
                   {isResettingPin ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : 'Save PIN'}
                 </button>

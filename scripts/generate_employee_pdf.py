@@ -6,7 +6,7 @@ Temporary Employee Roster PDF Generator
 Author: Lead Systems Architect & Senior Full-Stack Engineer
 Description: Generates an executive-level, professionally styled PDF document
              containing the complete roster of temporary employees, translating
-             'badge number' to 'Número de Id' and 'passcode' to 'Contraseña',
+             'badge number' to 'Número de Tarjeta' and 'passcode' to 'Contraseña',
              with the official title 'Lista de Empleados Temporeros'.
 Output: Lista_de_Empleados_Temporeros.pdf
 =============================================================================
@@ -318,7 +318,7 @@ def generate_employee_roster_pdf(
     notice_content = [
         [
             Paragraph(
-                "<b>&bull; INSTRUCCIONES DE USO EN TERMINAL:</b> Los empleados registrados deben ingresar su <b>Número de Id</b> y presionar su <b>Contraseña</b> en la pantalla táctil para registrar sus marcajes de Entrada (IN) y Salida (OUT).",
+                "<b>&bull; INSTRUCCIONES DE USO EN TERMINAL:</b> Los empleados registrados deben ingresar su <b>Número de Tarjeta</b> y presionar su <b>Contraseña</b> en la pantalla táctil para registrar sus marcajes de Entrada (IN) y Salida (OUT).",
                 card_desc_style
             )
         ]
@@ -339,12 +339,12 @@ def generate_employee_roster_pdf(
     # 3. Employee Credentials Table
     # -------------------------------------------------------------
     # Column Headers per user translation requirements:
-    # "badge number" -> "Número de Id", "passcode" -> "Contraseña"
+    # "badge number" -> "Número de Tarjeta", "passcode" -> "Contraseña"
     table_data = [
         [
             Paragraph("No.", th_style),
             Paragraph("Nombre del Empleado", th_style),
-            Paragraph("N&uacute;mero de Id", th_style),
+            Paragraph("N&uacute;mero de Tarjeta", th_style),
             Paragraph("Contrase&ntilde;a", th_style),
             Paragraph("Departamento", th_style),
             Paragraph("Puesto / Rol", th_style),
@@ -369,8 +369,8 @@ def generate_employee_roster_pdf(
 
     col_widths = [
         0.45 * inch,  # No.
-        1.95 * inch,  # Nombre del Empleado
-        1.05 * inch,  # Número de Id
+        1.85 * inch,  # Nombre del Empleado
+        1.15 * inch,  # Número de Tarjeta
         0.95 * inch,  # Contraseña
         1.35 * inch,  # Departamento
         1.10 * inch,  # Rol

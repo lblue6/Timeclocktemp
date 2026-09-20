@@ -1,8 +1,30 @@
+# Dependencies
 node_modules
+**/node_modules
+
+# Build artifacts
 dist
+**/dist
+
+# Version control & OS
 .git
+.gitignore
 .DS_Store
+**/.DS_Store
+._*
+.idea
+.vscode
+
+# Logs & temp files
 *.log
-backend/data/*.sqlite
-backend/data/*.sqlite-wal
-backend/data/*.sqlite-shm
+logs
+*.pdf
+scratch
+
+# Environment variables & secrets
+.env*
+
+# Local SQLite databases (prevent baking local test DB into image)
+backend/data
+*.sqlite*
+*.db*

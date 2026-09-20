@@ -89,21 +89,21 @@ export const PunchSuccessModal: React.FC<PunchSuccessModalProps> = ({
         </div>
 
         {/* Success message matching Image 2 */}
-        <p className="text-xl sm:text-2xl font-normal text-[#4A5056] leading-relaxed max-w-xs mx-auto">
+        <p className="text-xl sm:text-2xl font-medium text-slate-700 leading-relaxed max-w-xs mx-auto">
           {t('punch_success')}
-          <span className="block mt-1 font-semibold text-gray-800">{formattedTime}</span>
+          <span className="block mt-1 font-bold text-slate-900">{formattedTime}</span>
         </p>
 
         {/* Employee Name */}
         {employeeName && (
-          <p className="text-sm font-medium text-slate-500 mt-2">
+          <p className="text-sm font-semibold text-slate-700 mt-2">
             {employeeName}
           </p>
         )}
 
         {/* Shift Duration Info on Sign Out (e.g. 10.0 hrs worked) */}
         {isSignOut && shiftDuration && (
-          <div className="mt-3 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700">
+          <div className="mt-3 px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold text-slate-800">
             {t('hours_worked')}: <span className="text-sky-600 font-bold">{shiftDuration}</span>
           </div>
         )}
@@ -112,7 +112,7 @@ export const PunchSuccessModal: React.FC<PunchSuccessModalProps> = ({
         <button
           type="button"
           onClick={onDismiss}
-          className="mt-6 text-xs text-gray-400 hover:text-gray-600 transition-colors"
+          className="mt-6 text-xs text-slate-500 hover:text-slate-800 font-medium transition-colors"
         >
           {t('close')}
         </button>

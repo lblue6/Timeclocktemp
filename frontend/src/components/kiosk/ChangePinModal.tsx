@@ -68,14 +68,14 @@ export const ChangePinModal: React.FC<ChangePinModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-      <div className="bg-white rounded-lg shadow-2xl p-8 sm:p-10 w-full max-w-md mx-auto animate-success">
+      <div className="bg-white rounded-2xl shadow-2xl p-8 sm:p-10 w-full max-w-md mx-auto animate-success border border-slate-200">
         {/* Title matching Image 3 */}
-        <h2 className="text-2xl font-medium text-[#4A5056] text-center mb-8">
+        <h2 className="text-2xl font-bold text-slate-800 text-center mb-8">
           {t('change_pin')}
         </h2>
 
         {error && (
-          <div className="mb-5 p-3 rounded bg-red-50 border border-red-200 text-red-700 text-sm font-medium">
+          <div className="mb-5 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm font-medium">
             {error}
           </div>
         )}
@@ -83,7 +83,7 @@ export const ChangePinModal: React.FC<ChangePinModalProps> = ({
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* Badge Number */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">
+            <label className="block text-sm font-semibold text-slate-700 mb-1.5">
               {t('badge_number')}
             </label>
             <input
@@ -99,7 +99,7 @@ export const ChangePinModal: React.FC<ChangePinModalProps> = ({
 
           {/* Current PIN */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">
+            <label className="block text-sm font-semibold text-slate-700 mb-1.5">
               {t('current_pin')}
             </label>
             <div className="relative">
@@ -117,7 +117,7 @@ export const ChangePinModal: React.FC<ChangePinModalProps> = ({
                 type="button"
                 tabIndex={-1}
                 onClick={() => setShowCurrentPin(!showCurrentPin)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-gray-400 hover:text-gray-600 focus:outline-none transition-colors"
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-600 focus:outline-none transition-colors"
                 title={showCurrentPin ? 'Hide PIN' : 'Show PIN'}
               >
                 {showCurrentPin ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
@@ -127,7 +127,7 @@ export const ChangePinModal: React.FC<ChangePinModalProps> = ({
 
           {/* New PIN */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">
+            <label className="block text-sm font-semibold text-slate-700 mb-1.5">
               {t('new_pin')}
             </label>
             <div className="relative">
@@ -144,7 +144,7 @@ export const ChangePinModal: React.FC<ChangePinModalProps> = ({
                 type="button"
                 tabIndex={-1}
                 onClick={() => setShowNewPin(!showNewPin)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-gray-400 hover:text-gray-600 focus:outline-none transition-colors"
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-600 focus:outline-none transition-colors"
                 title={showNewPin ? 'Hide PIN' : 'Show PIN'}
               >
                 {showNewPin ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
@@ -154,7 +154,7 @@ export const ChangePinModal: React.FC<ChangePinModalProps> = ({
 
           {/* Verify PIN */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">
+            <label className="block text-sm font-semibold text-slate-700 mb-1.5">
               {t('verify_pin')}
             </label>
             <div className="relative">

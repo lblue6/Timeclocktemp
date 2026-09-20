@@ -14,7 +14,7 @@ export class PunchController {
 
       if (!badgeNumber || !pin) {
         let msg = 'Both Badge Number and PIN Number are required.';
-        if (lang === 'es') msg = 'Por favor ingrese tanto el Número de Placa como el PIN.';
+        if (lang === 'es') msg = 'Por favor ingrese tanto el Número de Tarjeta como el PIN.';
         if (lang === 'fr') msg = 'Veuillez entrer le numéro de badge et le PIN.';
         res.status(400).json({
           success: false,

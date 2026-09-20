@@ -150,47 +150,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
       <div
         className={`rounded-2xl shadow-2xl w-full max-w-xl h-[610px] max-h-[90vh] mx-auto relative animate-success transition-colors flex flex-col overflow-hidden ${
-          isDark ? 'bg-slate-800 text-white border border-slate-700' : 'bg-white text-slate-800'
+          isDark ? 'bg-slate-800 text-white border border-slate-700' : 'bg-white text-slate-900 border border-slate-200 shadow-xl'
         }`}
       >
         {/* Header - Fixed */}
-        <div className={`p-6 pb-4 border-b flex-shrink-0 relative ${isDark ? 'border-slate-700' : 'border-slate-100'}`}>
+        <div className={`p-6 pb-4 border-b flex-shrink-0 relative ${isDark ? 'border-slate-700' : 'border-slate-200 bg-slate-50/50'}`}>
           <button
             onClick={onClose}
             className={`absolute top-5 right-5 p-1.5 rounded-full transition-colors ${
-              isDark ? 'text-slate-400 hover:text-white hover:bg-slate-700' : 'text-gray-400 hover:text-gray-600 hover:bg-gray-100'
+              isDark ? 'text-slate-400 hover:text-white hover:bg-slate-700' : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200'
             }`}
           >
             <X className="w-5 h-5" />
           </button>
 
           <div className="flex items-center space-x-3 mb-4">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isDark ? 'bg-slate-700 text-sky-400' : 'bg-slate-100 text-slate-700'}`}>
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isDark ? 'bg-slate-700 text-sky-400' : 'bg-sky-50 text-sky-700 border border-sky-200/80'}`}>
               <Settings className="w-5 h-5" />
             </div>
             <div>
-              <h3 className={`text-xl font-bold ${isDark ? 'text-white' : 'text-gray-800'}`}>
+              <h3 className={`text-xl font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
                 {t('settings')}
               </h3>
-              <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>
+              <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
                 Configure system preferences, shift rounding, and credentials
               </p>
             </div>
           </div>
 
           {/* Tab Navigation Controls */}
-          <div className={`flex items-center space-x-1 p-1 rounded-xl ${isDark ? 'bg-slate-900/60' : 'bg-slate-100'}`}>
+          <div className={`flex items-center space-x-1 p-1 rounded-xl border ${isDark ? 'bg-slate-900/60 border-slate-700' : 'bg-slate-100 border-slate-200'}`}>
             <button
               type="button"
               onClick={() => setActiveTab('general')}
-              className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center space-x-1.5 ${
+              className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center space-x-1.5 ${
                 activeTab === 'general'
                   ? isDark
                     ? 'bg-slate-800 text-sky-400 shadow-xs'
-                    : 'bg-white text-sky-600 shadow-xs'
+                    : 'bg-white text-sky-700 shadow-xs ring-1 ring-slate-200/80 font-extrabold'
                   : isDark
                   ? 'text-slate-400 hover:text-slate-200'
-                  : 'text-slate-500 hover:text-slate-700'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Settings className="w-3.5 h-3.5" />
@@ -200,14 +200,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('rounding')}
-              className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center space-x-1.5 ${
+              className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center space-x-1.5 ${
                 activeTab === 'rounding'
                   ? isDark
                     ? 'bg-slate-800 text-sky-400 shadow-xs'
-                    : 'bg-white text-sky-600 shadow-xs'
+                    : 'bg-white text-sky-700 shadow-xs ring-1 ring-slate-200/80 font-extrabold'
                   : isDark
                   ? 'text-slate-400 hover:text-slate-200'
-                  : 'text-slate-500 hover:text-slate-700'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Clock className="w-3.5 h-3.5" />
@@ -220,14 +220,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('security')}
-              className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center space-x-1.5 ${
+              className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center space-x-1.5 ${
                 activeTab === 'security'
                   ? isDark
                     ? 'bg-slate-800 text-sky-400 shadow-xs'
-                    : 'bg-white text-sky-600 shadow-xs'
+                    : 'bg-white text-sky-700 shadow-xs ring-1 ring-slate-200/80 font-extrabold'
                   : isDark
                   ? 'text-slate-400 hover:text-slate-200'
-                  : 'text-slate-500 hover:text-slate-700'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <ShieldAlert className="w-3.5 h-3.5" />
@@ -250,7 +250,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="space-y-5">
                 {/* Admin Portal Theme */}
                 <div>
-                  <label className={`block text-xs font-bold uppercase tracking-wider mb-2 ${isDark ? 'text-slate-300' : 'text-gray-600'}`}>
+                  <label className={`block text-xs font-bold uppercase tracking-wider mb-2 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                     Admin Portal Appearance
                   </label>
                   <div className="grid grid-cols-2 gap-3">
@@ -262,7 +262,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           ? 'border-sky-500 bg-sky-50 text-sky-700 shadow-xs ring-1 ring-sky-500'
                           : isDark
                           ? 'border-slate-700 bg-slate-700/50 text-slate-400 hover:text-white'
-                          : 'border-slate-200 bg-slate-50 text-slate-600'
+                          : 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100'
                       }`}
                     >
                       <Sun className="w-4 h-4 text-amber-500" />
@@ -277,29 +277,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           ? 'border-sky-500 bg-sky-950/60 text-sky-300 shadow-xs ring-1 ring-sky-500'
                           : isDark
                           ? 'border-slate-700 bg-slate-700/50 text-slate-400 hover:text-white'
-                          : 'border-slate-200 bg-slate-50 text-slate-600'
+                          : 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100'
                       }`}
                     >
                       <Moon className="w-4 h-4 text-sky-400" />
                       <span>Dark Mode</span>
                     </button>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1 pl-1">
+                  <p className="text-[11px] text-slate-500 font-medium mt-1 pl-1">
                     * This appearance theme applies exclusively to the Admin Portal.
                   </p>
                 </div>
 
                 {/* Company Name */}
                 <div>
-                  <label className={`block text-xs font-semibold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-300' : 'text-gray-600'}`}>
+                  <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                     Company Name (Kiosk Title)
                   </label>
                   <input
                     type="text"
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
-                    className={`w-full px-3.5 py-2.5 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none ${
-                      isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-gray-50 border border-gray-300 text-gray-900'
+                    className={`w-full px-3.5 py-2.5 rounded-lg text-sm font-medium focus:ring-2 focus:ring-sky-500 focus:outline-none ${
+                      isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-slate-300 text-slate-900 shadow-2xs'
                     }`}
                     required
                   />
@@ -308,7 +308,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Success Modal Timeout */}
                   <div>
-                    <label className={`block text-xs font-semibold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-300' : 'text-gray-600'}`}>
+                    <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                       Success Timeout (Seconds)
                     </label>
                     <input
@@ -317,15 +317,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       max={15}
                       value={timeoutSeconds}
                       onChange={(e) => setTimeoutSeconds(parseInt(e.target.value, 10))}
-                      className={`w-full px-3.5 py-2.5 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none ${
-                        isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-gray-50 border border-gray-300 text-gray-900'
+                      className={`w-full px-3.5 py-2.5 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
+                        isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-slate-300 text-slate-900 shadow-2xs'
                       }`}
                     />
                   </div>
 
                   {/* Duplicate Punch Threshold */}
                   <div>
-                    <label className={`block text-xs font-semibold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-300' : 'text-gray-600'}`}>
+                    <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                       Duplicate Cooldown (Seconds)
                     </label>
                     <input
@@ -334,8 +334,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       max={300}
                       value={thresholdSeconds}
                       onChange={(e) => setThresholdSeconds(parseInt(e.target.value, 10))}
-                      className={`w-full px-3.5 py-2.5 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none ${
-                        isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-gray-50 border border-gray-300 text-gray-900'
+                      className={`w-full px-3.5 py-2.5 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
+                        isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-slate-300 text-slate-900 shadow-2xs'
                       }`}
                     />
                   </div>
@@ -348,13 +348,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="space-y-4">
                 <div
                   className={`p-4 rounded-xl border transition-colors ${
-                    isDark ? 'bg-slate-700/30 border-slate-700' : 'bg-slate-50 border-slate-200'
+                    isDark ? 'bg-slate-700/30 border-slate-700' : 'bg-slate-100/70 border-slate-200'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center space-x-2">
-                      <Clock className="w-4 h-4 text-sky-500" />
-                      <h4 className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                      <Clock className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                      <h4 className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
                         Automated Punch Rounding
                       </h4>
                     </div>
@@ -365,12 +365,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onClick={() => setEnablePunchRounding(!enablePunchRounding)}
                       className="flex items-center space-x-2 cursor-pointer select-none focus:outline-none"
                     >
-                      <span className={`text-xs font-semibold ${enablePunchRounding ? 'text-sky-500' : 'text-slate-400'}`}>
+                      <span className={`text-xs font-bold ${enablePunchRounding ? 'text-sky-600 dark:text-sky-400' : 'text-slate-500'}`}>
                         {enablePunchRounding ? 'Active' : 'Disabled'}
                       </span>
                       <div
                         className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors ${
-                          enablePunchRounding ? 'bg-sky-500' : isDark ? 'bg-slate-600' : 'bg-slate-300'
+                          enablePunchRounding ? 'bg-sky-600' : isDark ? 'bg-slate-600' : 'bg-slate-300'
                         }`}
                       >
                         <div
@@ -382,7 +382,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </button>
                   </div>
 
-                  <p className={`text-[11px] leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                  <p className={`text-[11px] leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
                     When active, punches made within the tolerance windows snap to the scheduled shift times for clean payroll calculation while preserving actual raw punch timestamps.
                   </p>
                 </div>
@@ -393,14 +393,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className={`p-4 rounded-xl border ${isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-white border-slate-200 shadow-2xs'}`}>
                       <div className="flex items-center space-x-1.5 mb-3">
                         <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                        <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
+                        <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
                           Sign In (Clock In) Window
                         </span>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                          <label className={`block text-[11px] font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                          <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                             Target Shift Start
                           </label>
                           <input
@@ -408,13 +408,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             value={shiftStartTime}
                             onChange={(e) => setShiftStartTime(e.target.value)}
                             className={`w-full px-2.5 py-2 rounded-lg border text-xs font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
-                              isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-gray-50 border-gray-300 text-gray-900'
+                              isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900 shadow-2xs'
                             }`}
                           />
                         </div>
 
                         <div>
-                          <label className={`block text-[11px] font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                          <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                             Early Grace (Min Before)
                           </label>
                           <input
@@ -423,14 +423,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             max={60}
                             value={signInEarlyGrace}
                             onChange={(e) => setSignInEarlyGrace(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                            className={`w-full px-2.5 py-2 rounded-lg border text-xs font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
-                              isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-gray-50 border-gray-300 text-gray-900'
+                            className={`w-full px-2.5 py-2 rounded-lg border text-xs font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
+                              isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900 shadow-2xs'
                             }`}
                           />
                         </div>
 
                         <div>
-                          <label className={`block text-[11px] font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                          <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                             Late Grace (Min After)
                           </label>
                           <input
@@ -439,15 +439,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             max={60}
                             value={signInLateGrace}
                             onChange={(e) => setSignInLateGrace(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                            className={`w-full px-2.5 py-2 rounded-lg border text-xs font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
-                              isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-gray-50 border-gray-300 text-gray-900'
+                            className={`w-full px-2.5 py-2 rounded-lg border text-xs font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
+                              isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900 shadow-2xs'
                             }`}
                           />
                         </div>
                       </div>
 
-                      <div className="mt-3 text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50 p-2.5 rounded-lg font-medium">
-                        ⚡ {t('language_label') === 'Idioma' ? `Cualquier ponche entre ${inRange.start} y ${inRange.end} se registrará como ${inRange.target}.` : `Any punch between ${inRange.start} and ${inRange.end} will be recorded as ${inRange.target}.`}
+                      <div className="mt-3 text-[11px] text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-900/50 p-2.5 rounded-lg font-semibold">
+                        ⚡ {t('language_label') === 'Idioma' ? `Cualquier fichaje entre ${inRange.start} y ${inRange.end} se registrará como ${inRange.target}.` : `Any punch between ${inRange.start} and ${inRange.end} will be recorded as ${inRange.target}.`}
                       </div>
                     </div>
 
@@ -455,14 +455,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className={`p-4 rounded-xl border ${isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-white border-slate-200 shadow-2xs'}`}>
                       <div className="flex items-center space-x-1.5 mb-3">
                         <span className="w-2.5 h-2.5 rounded-full bg-sky-500" />
-                        <span className="text-xs font-bold text-sky-600 dark:text-sky-400 uppercase tracking-wider">
+                        <span className="text-xs font-bold text-sky-700 dark:text-sky-400 uppercase tracking-wider">
                           Sign Out (Clock Out) Window
                         </span>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                          <label className={`block text-[11px] font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                          <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                             Target Shift End
                           </label>
                           <input
@@ -470,13 +470,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             value={shiftEndTime}
                             onChange={(e) => setShiftEndTime(e.target.value)}
                             className={`w-full px-2.5 py-2 rounded-lg border text-xs font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
-                              isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-gray-50 border-gray-300 text-gray-900'
+                              isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900 shadow-2xs'
                             }`}
                           />
                         </div>
 
                         <div>
-                          <label className={`block text-[11px] font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                          <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                             Early Grace (Min Before)
                           </label>
                           <input
@@ -485,14 +485,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             max={60}
                             value={signOutEarlyGrace}
                             onChange={(e) => setSignOutEarlyGrace(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                            className={`w-full px-2.5 py-2 rounded-lg border text-xs font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
-                              isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-gray-50 border-gray-300 text-gray-900'
+                            className={`w-full px-2.5 py-2 rounded-lg border text-xs font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
+                              isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900 shadow-2xs'
                             }`}
                           />
                         </div>
 
                         <div>
-                          <label className={`block text-[11px] font-semibold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                          <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                             Late Grace (Min After)
                           </label>
                           <input
@@ -501,22 +501,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             max={60}
                             value={signOutLateGrace}
                             onChange={(e) => setSignOutLateGrace(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                            className={`w-full px-2.5 py-2 rounded-lg border text-xs font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
-                              isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-gray-50 border-gray-300 text-gray-900'
+                            className={`w-full px-2.5 py-2 rounded-lg border text-xs font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
+                              isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900 shadow-2xs'
                             }`}
                           />
                         </div>
                       </div>
 
-                      <div className="mt-3 text-[11px] text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900/50 p-2.5 rounded-lg font-medium">
-                        ⚡ {t('language_label') === 'Idioma' ? `Cualquier ponche entre ${outRange.start} y ${outRange.end} se registrará como ${outRange.target}.` : `Any punch between ${outRange.start} and ${outRange.end} will be recorded as ${outRange.target}.`}
+                      <div className="mt-3 text-[11px] text-sky-800 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-900/50 p-2.5 rounded-lg font-semibold">
+                        ⚡ {t('language_label') === 'Idioma' ? `Cualquier fichaje entre ${outRange.start} y ${outRange.end} se registrará como ${outRange.target}.` : `Any punch between ${outRange.start} and ${outRange.end} will be recorded as ${outRange.target}.`}
                       </div>
                     </div>
                   </div>
                 ) : (
                   <div className={`p-8 text-center rounded-xl border ${isDark ? 'border-slate-700 bg-slate-800/40' : 'border-slate-200 bg-slate-50'}`}>
                     <Clock className="w-10 h-10 text-slate-400 mx-auto mb-2 opacity-60" />
-                    <p className="text-sm font-semibold text-slate-400">Punch Rounding is currently disabled.</p>
+                    <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">Punch Rounding is currently disabled.</p>
                     <p className="text-xs text-slate-500 mt-1">All employee punches will be recorded at the exact physical timestamp.</p>
                   </div>
                 )}
@@ -527,8 +527,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {activeTab === 'security' && (
               <div className="space-y-5">
                 {/* Admin PIN Change Section */}
-                <div className={`p-4 rounded-xl border ${isDark ? 'bg-slate-700/30 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-                  <h4 className={`text-xs font-bold uppercase tracking-wider mb-3 flex items-center space-x-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                <div className={`p-4 rounded-xl border ${isDark ? 'bg-slate-700/30 border-slate-700' : 'bg-slate-100/60 border-slate-200'}`}>
+                  <h4 className={`text-xs font-bold uppercase tracking-wider mb-3 flex items-center space-x-1.5 ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>
                     <ShieldAlert className="w-4 h-4 text-amber-500" />
                     <span>Change Admin Portal PIN</span>
                   </h4>
@@ -541,14 +541,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         placeholder="Current Admin PIN"
                         value={currentAdminPin}
                         onChange={(e) => setCurrentAdminPin(e.target.value)}
-                        className={`w-full px-3.5 py-2.5 pr-10 rounded-lg text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none ${
-                          isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-gray-200 text-gray-900'
+                        className={`w-full px-3.5 py-2.5 pr-10 rounded-lg text-xs font-medium focus:ring-2 focus:ring-sky-500 focus:outline-none ${
+                          isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-slate-300 text-slate-900 shadow-2xs'
                         }`}
                       />
                       <button
                         type="button"
                         onClick={() => setShowCurrentPin(!showCurrentPin)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 focus:outline-none"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 focus:outline-none"
                       >
                         {showCurrentPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -562,14 +562,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           placeholder="New Admin PIN"
                           value={newAdminPin}
                           onChange={(e) => setNewAdminPin(e.target.value)}
-                          className={`w-full px-3.5 py-2.5 pr-10 rounded-lg text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none ${
-                            isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-gray-200 text-gray-900'
+                          className={`w-full px-3.5 py-2.5 pr-10 rounded-lg text-xs font-medium focus:ring-2 focus:ring-sky-500 focus:outline-none ${
+                            isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-slate-300 text-slate-900 shadow-2xs'
                           }`}
                         />
                         <button
                           type="button"
                           onClick={() => setShowNewPin(!showNewPin)}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 focus:outline-none"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 focus:outline-none"
                         >
                           {showNewPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
@@ -581,14 +581,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           placeholder="Verify New PIN"
                           value={verifyAdminPin}
                           onChange={(e) => setVerifyAdminPin(e.target.value)}
-                          className={`w-full px-3.5 py-2.5 pr-10 rounded-lg text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none ${
-                            isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-gray-200 text-gray-900'
+                          className={`w-full px-3.5 py-2.5 pr-10 rounded-lg text-xs font-medium focus:ring-2 focus:ring-sky-500 focus:outline-none ${
+                            isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-slate-300 text-slate-900 shadow-2xs'
                           }`}
                         />
                         <button
                           type="button"
                           onClick={() => setShowVerifyPin(!showVerifyPin)}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 focus:outline-none"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 focus:outline-none"
                         >
                           {showVerifyPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
@@ -601,15 +601,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className={`p-4 rounded-xl border transition-colors ${
                   isDark
                     ? 'bg-rose-950/20 border-rose-900/50'
-                    : 'bg-rose-50/60 border-rose-200'
+                    : 'bg-rose-50 border-rose-200'
                 }`}>
                   <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                     <div>
-                      <h4 className="text-xs font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider flex items-center space-x-1.5">
+                      <h4 className="text-xs font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wider flex items-center space-x-1.5">
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>Start New Payroll Cycle / Reset Clock Data</span>
                       </h4>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                      <p className="text-[11px] text-rose-900/80 dark:text-slate-400 mt-1 leading-relaxed font-medium">
                         Clears past test punches and timecards so the system begins recording clean shift data from this exact moment forward. All 13 employee profiles (001-013) and PINs remain safe.
                       </p>
                     </div>
@@ -635,13 +635,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* Footer - Fixed */}
           <div className={`p-4 sm:px-6 flex items-center justify-end space-x-3 border-t flex-shrink-0 ${
-            isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-100 bg-white'
+            isDark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'
           }`}>
             <button
               type="button"
               onClick={onClose}
-              className={`px-5 py-2.5 text-sm font-medium rounded-lg transition-colors ${
-                isDark ? 'bg-slate-700 hover:bg-slate-600 text-slate-200' : 'bg-gray-100 hover:bg-gray-200 text-gray-600'
+              className={`px-5 py-2.5 text-sm font-semibold rounded-lg transition-colors ${
+                isDark ? 'bg-slate-700 hover:bg-slate-600 text-slate-200' : 'bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 shadow-2xs'
               }`}
             >
               {t('cancel')}
@@ -649,7 +649,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-6 py-2.5 text-sm font-medium text-white bg-sky-600 hover:bg-sky-700 rounded-lg shadow-sm transition-colors flex items-center space-x-2"
+              className="px-6 py-2.5 text-sm font-bold text-white bg-sky-600 hover:bg-sky-700 active:bg-sky-800 rounded-lg shadow-xs transition-colors flex items-center space-x-2"
             >
               {isSubmitting ? (
                 <Loader2 className="w-4 h-4 animate-spin text-white" />

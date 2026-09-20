@@ -89,7 +89,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
       {/* Security Banner & Controls */}
       <div
         className={`p-6 rounded-2xl shadow-xs border transition-colors ${
-          isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-800'
+          isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900 shadow-sm'
         }`}
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
@@ -98,28 +98,28 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
             <div
               className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 ${
                 requireAuth
-                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400'
-                  : 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/40'
+                  : 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200/80 dark:border-amber-800/40'
               }`}
             >
               {requireAuth ? <ShieldCheck className="w-6 h-6" /> : <ShieldAlert className="w-6 h-6" />}
             </div>
             <div>
               <div className="flex items-center space-x-3">
-                <h3 className={`text-base font-bold ${isDark ? 'text-white' : 'text-slate-800'}`}>
+                <h3 className={`text-base font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
                   Device Hardware Security Lock
                 </h3>
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${
                     requireAuth
-                      ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
-                      : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                      ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                      : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
                   }`}
                 >
                   {requireAuth ? 'Enforced (Locked)' : 'Open (Dev Mode)'}
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mt-1 max-w-xl">
+              <p className={`text-xs mt-1 max-w-xl ${isDark ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
                 When enabled, only authorized devices (e.g. the factory Tablet and manager PC) can open this app. Personal employee phones and unauthorized visitors will be blocked.
               </p>
             </div>
@@ -133,7 +133,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
               onClick={() => handleToggleEnforcement(!requireAuth)}
               className={`px-5 py-2.5 rounded-xl text-xs font-bold shadow-xs transition-all flex items-center space-x-2 ${
                 requireAuth
-                  ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
+                  ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
                   : 'bg-emerald-600 hover:bg-emerald-700 text-white'
               }`}
             >
@@ -149,11 +149,11 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
         {/* Pairing Key Form */}
         <div
           className={`mt-6 pt-6 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-            isDark ? 'border-slate-700' : 'border-slate-100'
+            isDark ? 'border-slate-700' : 'border-slate-200'
           }`}
         >
-          <div className="flex items-center space-x-2 text-xs text-slate-400">
-            <Key className="w-4 h-4 text-slate-400" />
+          <div className={`flex items-center space-x-2 text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+            <Key className="w-4 h-4 text-slate-500" />
             <span>Master Pairing Key for new devices:</span>
           </div>
 
@@ -165,13 +165,13 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
               className={`px-3 py-1.5 rounded-lg font-mono text-xs font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
                 isDark
                   ? 'bg-slate-700 border border-slate-600 text-white'
-                  : 'bg-slate-50 border border-slate-200 text-slate-800'
+                  : 'bg-white border border-slate-300 text-slate-900 shadow-2xs'
               }`}
             />
             <button
               type="submit"
               disabled={isUpdatingSettings || code === pairingCode}
-              className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-colors"
+              className="px-3.5 py-1.5 bg-slate-900 hover:bg-black dark:bg-slate-700 dark:hover:bg-slate-600 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition-colors shadow-2xs"
             >
               Save Key
             </button>
@@ -187,14 +187,14 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
       >
         <div
           className={`p-5 sm:p-6 border-b flex items-center justify-between ${
-            isDark ? 'border-slate-700' : 'border-slate-100'
+            isDark ? 'border-slate-700' : 'border-slate-200 bg-slate-50/50'
           }`}
         >
           <div>
-            <h4 className={`text-sm font-bold ${isDark ? 'text-white' : 'text-slate-800'}`}>
+            <h4 className={`text-sm font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
               Authorized Devices Roster ({devices.length})
             </h4>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
               Devices paired to use this Time Clock instance.
             </p>
           </div>
@@ -203,7 +203,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
             onClick={onRefresh}
             disabled={isLoading}
             className={`p-2 rounded-lg transition-colors ${
-              isDark ? 'text-slate-400 hover:text-white hover:bg-slate-700' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'
+              isDark ? 'text-slate-400 hover:text-white hover:bg-slate-700' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-200'
             }`}
             title="Refresh Devices"
           >
@@ -214,10 +214,10 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead
-              className={`font-semibold uppercase tracking-wider text-xs border-b ${
+              className={`font-bold uppercase tracking-wider text-[11px] border-b ${
                 isDark
                   ? 'bg-slate-900/50 text-slate-400 border-slate-700'
-                  : 'bg-slate-50 text-slate-500 border-slate-100'
+                  : 'bg-slate-100 text-slate-700 border-slate-200'
               }`}
             >
               <tr>
@@ -228,13 +228,13 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
                 <th className="py-3.5 px-6 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className={`divide-y ${isDark ? 'divide-slate-700/60 text-slate-300' : 'divide-slate-100 text-slate-600'}`}>
+            <tbody className={`divide-y ${isDark ? 'divide-slate-700/60 text-slate-300' : 'divide-slate-200 text-slate-800'}`}>
               {devices.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-400">
-                    <Tablet className="w-12 h-12 text-slate-400 mx-auto mb-3 opacity-50" />
-                    <p className="text-base font-medium">No paired devices yet.</p>
-                    <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
+                  <td colSpan={5} className="py-12 text-center text-slate-500">
+                    <Tablet className="w-12 h-12 text-slate-400 mx-auto mb-3 opacity-60" />
+                    <p className="text-base font-bold text-slate-700 dark:text-slate-300">No paired devices yet.</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
                       When your client opens the app on their Tablet or PC for the first time and enters the Pairing Key, it will be listed here.
                     </p>
                   </td>
@@ -252,16 +252,18 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
                       <div className="flex items-center space-x-3">
                         <div
                           className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${
-                            isDark ? 'bg-slate-700 text-slate-300' : 'bg-slate-100 text-slate-600'
+                            isDark ? 'bg-slate-700 text-slate-300' : 'bg-slate-100 text-slate-700 border border-slate-200'
                           }`}
                         >
                           {dev.deviceRole === 'ADMIN' ? <Laptop className="w-4 h-4" /> : <Tablet className="w-4 h-4" />}
                         </div>
                         <div>
-                          <div className={`font-semibold ${isDark ? 'text-white' : 'text-slate-800'}`}>
+                          <div className={`font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
                             {dev.deviceName}
                           </div>
-                          <div className="text-xs text-slate-400">{dev.ipAddress || 'LAN / Local Network'}</div>
+                          <div className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500 font-medium'}`}>
+                            {dev.ipAddress || 'LAN / Local Network'}
+                          </div>
                         </div>
                       </div>
                     </td>
@@ -282,10 +284,10 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
                     {/* Token */}
                     <td className="py-4 px-6 font-mono text-xs">
                       <span
-                        className={`px-2 py-1 rounded border ${
+                        className={`px-2 py-1 rounded border font-semibold ${
                           isDark
                             ? 'bg-slate-700 border-slate-600 text-slate-300'
-                            : 'bg-slate-100 border-slate-200 text-slate-600'
+                            : 'bg-slate-100 border-slate-300 text-slate-700'
                         }`}
                       >
                         {dev.deviceId.substring(0, 16)}...
@@ -293,7 +295,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
                     </td>
 
                     {/* Last Seen */}
-                    <td className="py-4 px-6 text-xs text-slate-400">
+                    <td className={`py-4 px-6 text-xs font-medium ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                       {new Date(dev.lastSeenAt).toLocaleString('en-US')}
                     </td>
 
@@ -301,7 +303,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
                     <td className="py-4 px-6 text-right">
                       <button
                         onClick={() => handleRevokeDevice(dev.id, dev.deviceName)}
-                        className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-md transition-colors"
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-md transition-colors"
                         title="Revoke Device Access"
                       >
                         <Trash2 className="w-4 h-4" />
