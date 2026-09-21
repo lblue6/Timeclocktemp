@@ -4,32 +4,120 @@ import { PunchType, PunchRoundingConfig } from '../types';
  * =============================================================================
  * Date and Time Utilities for Employee Time Clock System
  * =============================================================================
- * Ensures consistent, timezone-aware calendar day boundaries (00:00:00 to 23:59:59)
- * for daily shifts, punch queries, payroll reports, and week calculations.
+ * Ensures consistent, business-timezone-aware calendar day boundaries (00:00:00 to 23:59:59)
+ * for daily shifts, punch queries, payroll reports, and week calculations, regardless
+ * of host server OS timezone (e.g. UTC containers in Docker / Fly.io).
  * =============================================================================
  */
 
+export const DEFAULT_TIMEZONE = process.env.APP_TIMEZONE || 'America/Chicago';
+
 /**
- * Formats a Date object, ISO string, or timestamp to a local calendar date string 'YYYY-MM-DD'.
+ * Extracts calendar date and time parts in the specified business timezone.
  */
-export function formatLocalDate(dateInput: Date | string | number = new Date()): string {
-  const d = typeof dateInput === 'object' ? dateInput : new Date(dateInput);
+export function getZonedDateParts(
+  dateInput: Date | string | number = new Date(),
+  timeZone: string = DEFAULT_TIMEZONE
+): {
+  year: number;
+  month: number; // 1-12
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+  millisecond: number;
+} {
+  const d = typeof dateInput === 'object' && dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (isNaN(d.getTime())) {
+    const now = new Date();
+    return getZonedDateParts(now, timeZone);
+  }
+
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+    hour12: false,
+  });
+
+  const parts = formatter.formatToParts(d);
+  const map: Record<string, number> = {};
+  for (const part of parts) {
+    if (part.type !== 'literal') {
+      map[part.type] = parseInt(part.value, 10);
+    }
+  }
+
+  const hour = (map.hour === 24 ? 0 : map.hour) || 0;
+
+  return {
+    year: map.year,
+    month: map.month,
+    day: map.day,
+    hour,
+    minute: map.minute || 0,
+    second: map.second || 0,
+    millisecond: d.getUTCMilliseconds(),
+  };
+}
+
+/**
+ * Converts specific local calendar date and time components in the business timezone
+ * into an exact UTC Date instance.
+ */
+export function zonedTimeToUtc(
+  year: number,
+  month: number, // 1-12
+  day: number,
+  hour: number = 0,
+  minute: number = 0,
+  second: number = 0,
+  millisecond: number = 0,
+  timeZone: string = DEFAULT_TIMEZONE
+): Date {
+  const utcGuess = new Date(Date.UTC(year, month - 1, day, hour, minute, second, millisecond));
+  const zParts = getZonedDateParts(utcGuess, timeZone);
+  const zonedGuess = new Date(
+    Date.UTC(zParts.year, zParts.month - 1, zParts.day, zParts.hour, zParts.minute, zParts.second, millisecond)
+  );
+  const offsetMs = utcGuess.getTime() - zonedGuess.getTime();
+  return new Date(utcGuess.getTime() + offsetMs);
+}
+
+/**
+ * Formats a Date object, ISO string, or timestamp to a local calendar date string 'YYYY-MM-DD'
+ * evaluated in the business timezone.
+ */
+export function formatLocalDate(
+  dateInput: Date | string | number = new Date(),
+  timeZone: string = DEFAULT_TIMEZONE
+): string {
+  const d = typeof dateInput === 'object' && dateInput instanceof Date ? dateInput : new Date(dateInput);
   if (isNaN(d.getTime())) {
     return '';
   }
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
+  const parts = getZonedDateParts(d, timeZone);
+  const year = parts.year;
+  const month = String(parts.month).padStart(2, '0');
+  const day = String(parts.day).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
 
 /**
  * Computes the exact UTC ISO start (00:00:00.000) and end (23:59:59.999) timestamps
- * for a given local calendar day (or today if no date is provided).
+ * for a given local calendar day in the business timezone.
  *
  * @param dateInput Optional 'YYYY-MM-DD' string, ISO string, or Date object.
+ * @param timeZone Target business timezone (defaults to America/Chicago).
  */
-export function getLocalDayRange(dateInput?: string | Date): {
+export function getLocalDayRange(
+  dateInput?: string | Date,
+  timeZone: string = DEFAULT_TIMEZONE
+): {
   startIso: string;
   endIso: string;
   localDateStr: string;
@@ -39,45 +127,49 @@ export function getLocalDayRange(dateInput?: string | Date): {
   let day: number;
 
   if (!dateInput) {
-    const now = new Date();
-    year = now.getFullYear();
-    month = now.getMonth();
-    day = now.getDate();
+    const parts = getZonedDateParts(new Date(), timeZone);
+    year = parts.year;
+    month = parts.month;
+    day = parts.day;
   } else if (typeof dateInput === 'string') {
     const cleanStr = dateInput.split('T')[0];
     const parts = cleanStr.split('-');
     if (parts.length === 3) {
       year = parseInt(parts[0], 10);
-      month = parseInt(parts[1], 10) - 1;
+      month = parseInt(parts[1], 10);
       day = parseInt(parts[2], 10);
     } else {
-      const d = new Date(dateInput);
-      year = d.getFullYear();
-      month = d.getMonth();
-      day = d.getDate();
+      const zParts = getZonedDateParts(new Date(dateInput), timeZone);
+      year = zParts.year;
+      month = zParts.month;
+      day = zParts.day;
     }
   } else {
-    year = dateInput.getFullYear();
-    month = dateInput.getMonth();
-    day = dateInput.getDate();
+    const zParts = getZonedDateParts(dateInput, timeZone);
+    year = zParts.year;
+    month = zParts.month;
+    day = zParts.day;
   }
 
-  const start = new Date(year, month, day, 0, 0, 0, 0);
-  const end = new Date(year, month, day, 23, 59, 59, 999);
-  const localDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  const startUtc = zonedTimeToUtc(year, month, day, 0, 0, 0, 0, timeZone);
+  const endUtc = zonedTimeToUtc(year, month, day, 23, 59, 59, 999, timeZone);
+  const localDateStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 
   return {
-    startIso: start.toISOString(),
-    endIso: end.toISOString(),
+    startIso: startUtc.toISOString(),
+    endIso: endUtc.toISOString(),
     localDateStr,
   };
 }
 
 /**
  * Computes the start (Monday) and end (Sunday) local date strings ('YYYY-MM-DD')
- * for the work week containing the given date.
+ * for the work week containing the given date in the business timezone.
  */
-export function getWeekRange(dateInput?: string | Date): { weekStart: string; weekEnd: string } {
+export function getWeekRange(
+  dateInput?: string | Date,
+  timeZone: string = DEFAULT_TIMEZONE
+): { weekStart: string; weekEnd: string } {
   let d: Date;
   if (!dateInput) {
     d = new Date();
@@ -85,7 +177,7 @@ export function getWeekRange(dateInput?: string | Date): { weekStart: string; we
     const clean = dateInput.split('T')[0];
     const parts = clean.split('-');
     if (parts.length === 3) {
-      d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10), 12, 0, 0);
+      d = zonedTimeToUtc(parseInt(parts[0], 10), parseInt(parts[1], 10), parseInt(parts[2], 10), 12, 0, 0, 0, timeZone);
     } else {
       d = new Date(dateInput);
     }
@@ -93,18 +185,18 @@ export function getWeekRange(dateInput?: string | Date): { weekStart: string; we
     d = new Date(dateInput);
   }
 
-  const day = d.getDay(); // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
-  const diffToMonday = (day === 0 ? -6 : 1) - day;
+  const parts = getZonedDateParts(d, timeZone);
+  // Reconstruct noon in business timezone to avoid DST edge boundaries
+  const localMidday = zonedTimeToUtc(parts.year, parts.month, parts.day, 12, 0, 0, 0, timeZone);
+  const dayOfWeek = localMidday.getDay(); // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
+  const diffToMonday = (dayOfWeek === 0 ? -6 : 1) - dayOfWeek;
 
-  const monday = new Date(d);
-  monday.setDate(d.getDate() + diffToMonday);
-
-  const sunday = new Date(monday);
-  sunday.setDate(monday.getDate() + 6);
+  const monday = new Date(localMidday.getTime() + diffToMonday * 86400000);
+  const sunday = new Date(monday.getTime() + 6 * 86400000);
 
   return {
-    weekStart: formatLocalDate(monday),
-    weekEnd: formatLocalDate(sunday),
+    weekStart: formatLocalDate(monday, timeZone),
+    weekEnd: formatLocalDate(sunday, timeZone),
   };
 }
 
@@ -116,18 +208,20 @@ export interface PunchRoundingResult {
 }
 
 /**
- * Applies punch time rounding and grace window rules according to system configuration.
+ * Applies punch time rounding and grace window rules according to system configuration,
+ * evaluated against the local business schedule in America/Chicago.
  *
  * Example:
  * - Shift Start: 06:00, Early Grace: 10m, Late Grace: 5m
- *   A punch between 05:50 and 06:05 snaps to 06:00:00.000.
+ *   A punch between 05:50 and 06:05 snaps to 06:00:00.000 in Chicago time.
  * - Shift End: 16:30, Early Grace: 5m, Late Grace: 10m
- *   A punch between 16:25 and 16:40 snaps to 16:30:00.000.
+ *   A punch between 16:25 and 16:40 snaps to 16:30:00.000 in Chicago time.
  */
 export function applyPunchRounding(
   dateInput: Date | string,
   punchType: PunchType,
-  config: PunchRoundingConfig
+  config: PunchRoundingConfig,
+  timeZone: string = DEFAULT_TIMEZONE
 ): PunchRoundingResult {
   const actualDate = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
   if (!config.enablePunchRounding || isNaN(actualDate.getTime())) {
@@ -138,9 +232,10 @@ export function applyPunchRounding(
     };
   }
 
-  const year = actualDate.getFullYear();
-  const month = actualDate.getMonth();
-  const day = actualDate.getDate();
+  const parts = getZonedDateParts(actualDate, timeZone);
+  const year = parts.year;
+  const month = parts.month;
+  const day = parts.day;
 
   let targetTimeString = '';
   let earlyGraceMinutes = 0;
@@ -166,8 +261,8 @@ export function applyPunchRounding(
   const targetHour = parseInt(targetHourStr, 10) || 0;
   const targetMinute = parseInt(targetMinuteStr, 10) || 0;
 
-  // Target Date object on today's local date
-  const targetDate = new Date(year, month, day, targetHour, targetMinute, 0, 0);
+  // Target Date in business timezone mapped to exact UTC Date
+  const targetDate = zonedTimeToUtc(year, month, day, targetHour, targetMinute, 0, 0, timeZone);
   const windowStartDate = new Date(targetDate.getTime() - earlyGraceMinutes * 60 * 1000);
   const windowEndDate = new Date(targetDate.getTime() + lateGraceMinutes * 60 * 1000);
 

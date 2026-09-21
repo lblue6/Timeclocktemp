@@ -12,7 +12,7 @@ import {
 import { EmployeeService } from './employeeService';
 import { SSEService } from './sseService';
 import { SettingsService } from './settingsService';
-import { formatLocalDate, getLocalDayRange, applyPunchRounding } from '../utils/dateUtils';
+import { formatLocalDate, getLocalDayRange, applyPunchRounding, DEFAULT_TIMEZONE } from '../utils/dateUtils';
 
 /**
  * Service managing attendance punch records, automatic Sign In/Out transitions,
@@ -88,40 +88,23 @@ export class PunchService {
     const nowIso = now.toISOString();
     const nowTime = now.getTime();
     
-    // Timezone-aware local calendar day range (00:00:00 to 23:59:59 local time)
-    const { startIso: todayStart, endIso: todayEnd } = getLocalDayRange(now);
+    // Business-timezone-aware calendar day range for Chicago (00:00:00 to 23:59:59)
+    const { localDateStr: todayDateStr } = getLocalDayRange(now);
 
-    // 2. Query all punches for this employee on TODAY's local calendar date
-    const todayPunches = db.prepare(`
-      SELECT id, punch_type, punched_at, notes
+    // 2. Fetch employee's absolute latest punch across all history (Finite State Machine)
+    const lastPunch = db.prepare(`
+      SELECT id, punch_type, punched_at, raw_punched_at, notes
       FROM punches
-      WHERE employee_id = ? AND punched_at >= ? AND punched_at <= ?
-      ORDER BY punched_at ASC
-    `).all(employee.id, todayStart, todayEnd) as { id: number; punch_type: string; punched_at: string; notes?: string }[];
+      WHERE employee_id = ?
+      ORDER BY punched_at DESC, id DESC
+      LIMIT 1
+    `).get(employee.id) as { id: number; punch_type: string; punched_at: string; raw_punched_at?: string; notes?: string } | undefined;
 
-    const todayInPunch = todayPunches.find((p) => p.punch_type === 'IN');
-    const todayOutPunch = todayPunches.find((p) => p.punch_type === 'OUT');
-
-    // 3. Strict 1 Shift Per Day Rule:
-    // If the employee already has BOTH an IN and an OUT punch on today's local calendar date,
-    // their shift is 100% completed. Block any further punches until midnight (12:00 AM)!
-    if (todayInPunch && todayOutPunch) {
-      if (lang === 'es') {
-        throw new Error('Ya ha completado su turno de hoy (Entrada y Salida registradas). Podrá registrar un nuevo turno a partir de las 12:00 AM de mañana.');
-      } else if (lang === 'fr') {
-        throw new Error("Vous avez déjà terminé votre quart de travail pour aujourd'hui (Entrée et Sortie enregistrées). Vous pourrez enregistrer un nouveau quart à partir de 00h00 demain.");
-      } else {
-        throw new Error('You have already completed your shift (Sign In and Sign Out) for today. New punches will be allowed starting tomorrow at 12:00 AM.');
-      }
-    }
-
-    // 4. Check for rapid duplicate punch within cooldown threshold (e.g. 60 seconds)
+    // 3. Check rapid duplicate punch within cooldown threshold (e.g. 60 seconds)
     const thresholdSecondsRow = db.prepare(`
       SELECT value FROM settings WHERE key = 'duplicate_punch_threshold_seconds'
     `).get() as { value: string } | undefined;
     const thresholdSeconds = thresholdSecondsRow ? parseInt(thresholdSecondsRow.value, 10) : 60;
-
-    const lastPunch = todayPunches.length > 0 ? todayPunches[todayPunches.length - 1] : undefined;
 
     if (lastPunch) {
       const lastPunchTime = new Date(lastPunch.punched_at).getTime();
@@ -139,17 +122,45 @@ export class PunchService {
       }
     }
 
-    // 5. Retrieve system settings for rounding & minimum locks
+    // 4. Retrieve system settings for rounding & minimum locks
     const settings = SettingsService.getSettings();
 
-    // 6. Determine Punch Type for Today:
-    // - If no IN punch exists today -> punchType = 'IN' (Sign In)
-    // - If IN punch already exists today and no OUT punch exists -> punchType = 'OUT' (Sign Out)
-    let punchType: PunchType = dto.punchType || (todayInPunch ? 'OUT' : 'IN');
+    // 5. Automatic Shift State Detection:
+    // If employee's last punch was 'IN', they are actively clocked in -> Next transition is 'OUT'.
+    // If employee's last punch was 'OUT' (or no history), they are clocked out -> Next transition is 'IN'.
+    const isCurrentlyClockedIn = !!(lastPunch && lastPunch.punch_type === 'IN');
+    let punchType: PunchType = dto.punchType || (isCurrentlyClockedIn ? 'OUT' : 'IN');
 
-    // 7. If attempting Sign OUT, enforce the 1-Hour Minimum Lock since Sign IN:
-    if (punchType === 'OUT' && todayInPunch) {
-      const inPunchTime = new Date(todayInPunch.punched_at).getTime();
+    // 6. Strict 1 Shift Per Day Rule (Only applies when starting a NEW shift / Sign IN):
+    // If the employee already completed their shift today (their last punch was an 'OUT'
+    // on today's local business calendar date), block starting another shift until midnight.
+    if (punchType === 'IN' && lastPunch && lastPunch.punch_type === 'OUT') {
+      const lastOutDateStr = formatLocalDate(lastPunch.punched_at);
+      if (lastOutDateStr === todayDateStr) {
+        if (lang === 'es') {
+          throw new Error('Ya ha completado su turno de hoy (Entrada y Salida registradas). Podrá registrar un nuevo turno a partir de las 12:00 AM de mañana.');
+        } else if (lang === 'fr') {
+          throw new Error("Vous avez déjà terminé votre quart de travail pour aujourd'hui (Entrée et Sortie enregistrées). Vous pourrez enregistrer un nouveau quart à partir de 00h00 demain.");
+        } else {
+          throw new Error('You have already completed your shift (Sign In and Sign Out) for today. New punches will be allowed starting tomorrow at 12:00 AM.');
+        }
+      }
+    }
+
+    // 7. Locate the matching clock-in punch if Signing OUT
+    const matchingInPunch = isCurrentlyClockedIn
+      ? lastPunch
+      : (db.prepare(`
+          SELECT id, punch_type, punched_at, notes
+          FROM punches
+          WHERE employee_id = ? AND punch_type = 'IN'
+          ORDER BY punched_at DESC, id DESC
+          LIMIT 1
+        `).get(employee.id) as { id: number; punch_type: string; punched_at: string; notes?: string } | undefined);
+
+    // 8. If attempting Sign OUT, enforce the 1-Hour Minimum Lock since Clock IN
+    if (punchType === 'OUT' && matchingInPunch) {
+      const inPunchTime = new Date(matchingInPunch.punched_at).getTime();
       const elapsedSeconds = Math.floor((nowTime - inPunchTime) / 1000);
 
       const minSignOutThresholdRow = db.prepare(`
@@ -158,7 +169,8 @@ export class PunchService {
       const minSignOutThreshold = minSignOutThresholdRow ? parseInt(minSignOutThresholdRow.value, 10) : 3600;
 
       if (elapsedSeconds < minSignOutThreshold) {
-        const inTimeFormatted = new Date(todayInPunch.punched_at).toLocaleTimeString('en-US', {
+        const inTimeFormatted = new Date(matchingInPunch.punched_at).toLocaleTimeString('en-US', {
+          timeZone: DEFAULT_TIMEZONE,
           hour: 'numeric',
           minute: '2-digit',
           hour12: true,
@@ -181,16 +193,16 @@ export class PunchService {
       }
     }
 
-    // 8. Apply Punch Rounding & Grace Windows
-    const roundingResult = applyPunchRounding(now, punchType, settings);
+    // 9. Apply Punch Rounding & Grace Windows in America/Chicago timezone
+    const roundingResult = applyPunchRounding(now, punchType, settings, DEFAULT_TIMEZONE);
     const effectiveIso = roundingResult.effectiveIso;
     const rawIso = nowIso;
 
     let shiftDuration: string | undefined = undefined;
     let notes = dto.notes;
 
-    if (punchType === 'OUT' && todayInPunch) {
-      const durationMs = Math.max(0, new Date(effectiveIso).getTime() - new Date(todayInPunch.punched_at).getTime());
+    if (punchType === 'OUT' && matchingInPunch) {
+      const durationMs = Math.max(0, new Date(effectiveIso).getTime() - new Date(matchingInPunch.punched_at).getTime());
       const { hoursDecimal, formattedDuration } = PunchService.calculateWorkedHours(durationMs);
 
       shiftDuration = `${hoursDecimal} hrs`;
@@ -211,7 +223,7 @@ export class PunchService {
       }
     }
 
-    // 9. Save punch record into SQLite with both effective and raw timestamps
+    // 10. Save punch record into SQLite with both effective and raw timestamps
     const insertStmt = db.prepare(`
       INSERT INTO punches (employee_id, badge_number, punch_type, punched_at, raw_punched_at, notes)
       VALUES (?, ?, ?, ?, ?, ?)
@@ -226,9 +238,10 @@ export class PunchService {
       notes || null
     );
 
-    // 10. Format return display time (from effective adjusted time)
+    // 11. Format return display time in business timezone
     const dateObj = new Date(effectiveIso);
     const formattedTime = dateObj.toLocaleTimeString('en-US', {
+      timeZone: DEFAULT_TIMEZONE,
       hour: 'numeric',
       minute: '2-digit',
       hour12: true,
@@ -516,8 +529,22 @@ export class PunchService {
     ];
 
     const rows = report.shifts.map((s) => {
-      const inStr = s.clockInTime ? new Date(s.clockInTime).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }) : 'N/A';
-      const outStr = s.clockOutTime ? new Date(s.clockOutTime).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }) : 'Working (In Progress)';
+      const inStr = s.clockInTime
+        ? new Date(s.clockInTime).toLocaleTimeString('en-US', {
+            timeZone: DEFAULT_TIMEZONE,
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12: true,
+          })
+        : 'N/A';
+      const outStr = s.clockOutTime
+        ? new Date(s.clockOutTime).toLocaleTimeString('en-US', {
+            timeZone: DEFAULT_TIMEZONE,
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12: true,
+          })
+        : 'Working (In Progress)';
 
       return [
         `"${s.employeeName.replace(/"/g, '""')}"`,
@@ -552,7 +579,7 @@ export class PunchService {
       `"${(p.employeeName || '').replace(/"/g, '""')}"`,
       `"${p.badgeNumber}"`,
       p.punchType,
-      `"${new Date(p.punchedAt).toLocaleString('en-US')}"`,
+      `"${new Date(p.punchedAt).toLocaleString('en-US', { timeZone: DEFAULT_TIMEZONE })}"`,
       `"${(p.notes || '').replace(/"/g, '""')}"`,
     ]);
 

@@ -10,6 +10,8 @@ primary_region = "ord"
 [env]
   PORT = "8080"
   NODE_ENV = "production"
+  TZ = "America/Chicago"
+  APP_TIMEZONE = "America/Chicago"
 
 [http_service]
   internal_port = 8080
