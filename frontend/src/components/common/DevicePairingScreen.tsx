@@ -122,15 +122,12 @@ export const DevicePairingScreen: React.FC<DevicePairingScreenProps> = ({ onPair
                 autoFocus
                 value={pairingCode}
                 onChange={(e) => setPairingCode(e.target.value.toUpperCase())}
-                placeholder="e.g. SURESTAFF-2026"
+                placeholder="Enter Pairing Key"
                 className="w-full px-3.5 py-2.5 pl-10 bg-slate-50 border border-slate-200 rounded-lg font-mono text-sm font-bold tracking-wider text-slate-800 focus:ring-2 focus:ring-sky-500 focus:bg-white focus:outline-none"
                 required
               />
               <Key className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             </div>
-            <p className="text-[11px] text-slate-400 mt-1 pl-1">
-              Default Key: <span className="font-mono font-semibold text-slate-600">SURESTAFF-2026</span>
-            </p>
           </div>
 
           {/* Submit Button */}
