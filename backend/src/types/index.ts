@@ -148,6 +148,7 @@ export interface SystemSettings {
   allowSelfPinChange: boolean;
   duplicatePunchThresholdSeconds: number;
   requireDeviceAuthorization: boolean;
+  lockDeviceRegistration: boolean;
   kioskPairingCode: string;
   // Punch Time Rounding & Grace Windows
   enablePunchRounding: boolean;

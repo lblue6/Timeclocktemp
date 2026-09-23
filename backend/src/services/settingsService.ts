@@ -23,6 +23,7 @@ export class SettingsService {
       allowSelfPinChange: map.allow_self_pin_change === '1',
       duplicatePunchThresholdSeconds: parseInt(map.duplicate_punch_threshold_seconds || '60', 10),
       requireDeviceAuthorization: map.require_device_authorization === '1',
+      lockDeviceRegistration: map.lock_device_registration === '1',
       kioskPairingCode: map.kiosk_pairing_code || 'SURESTAFF-2026',
       // Punch Time Rounding & Grace Windows
       enablePunchRounding: map.enable_punch_rounding !== undefined ? map.enable_punch_rounding === '1' : true,
@@ -55,6 +56,9 @@ export class SettingsService {
     }
     if (settings.requireDeviceAuthorization !== undefined) {
       updateStmt.run('require_device_authorization', settings.requireDeviceAuthorization ? '1' : '0');
+    }
+    if (settings.lockDeviceRegistration !== undefined) {
+      updateStmt.run('lock_device_registration', settings.lockDeviceRegistration ? '1' : '0');
     }
     if (settings.kioskPairingCode !== undefined) {
       updateStmt.run('kiosk_pairing_code', settings.kioskPairingCode.trim().toUpperCase());

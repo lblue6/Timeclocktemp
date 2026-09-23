@@ -5,6 +5,7 @@ import { ChangePinModal } from './components/kiosk/ChangePinModal';
 import { AdminLoginModal } from './components/admin/AdminLoginModal';
 import { AdminDashboard } from './components/admin/AdminDashboard';
 import { DevicePairingScreen } from './components/common/DevicePairingScreen';
+import { DeviceAccessRestrictedScreen } from './components/common/DeviceAccessRestrictedScreen';
 import { ToastContainer, ToastMessage } from './components/common/Toast';
 import { SystemSettings, PunchType, AuthorizedDevice } from './types';
 import { api } from './services/api';
@@ -17,6 +18,7 @@ export const App: React.FC = () => {
   // Device Security State
   const [isDeviceChecking, setIsDeviceChecking] = useState<boolean>(true);
   const [isDeviceAuthorized, setIsDeviceAuthorized] = useState<boolean>(true);
+  const [isRegistrationLocked, setIsRegistrationLocked] = useState<boolean>(false);
   const [currentDevice, setCurrentDevice] = useState<AuthorizedDevice | null>(null);
 
   // Modals & States
@@ -54,6 +56,7 @@ export const App: React.FC = () => {
       const res = await api.verifyDevice();
       setIsDeviceAuthorized(res.data.isAuthorized);
       setCurrentDevice(res.data.device);
+      setIsRegistrationLocked(Boolean(res.data.isRegistrationLocked));
     } catch {
       // In case of network delay, fallback to allowed
       setIsDeviceAuthorized(true);
@@ -92,6 +95,29 @@ export const App: React.FC = () => {
 
   // If device is not paired and authorization is strictly enforced
   if (!isDeviceAuthorized) {
+    if (isRegistrationLocked) {
+      return (
+        <>
+          <ToastContainer toasts={toasts} onDismiss={removeToast} />
+          <DeviceAccessRestrictedScreen
+            onRetry={checkDeviceAuth}
+            onOpenAdminLogin={() => setIsAdminLoginOpen(true)}
+          />
+          {isAdminLoginOpen && (
+            <AdminLoginModal
+              onSuccess={() => {
+                setIsAdminLoginOpen(false);
+                setIsDeviceAuthorized(true);
+                setCurrentView('admin');
+                addToast('Welcome to Admin Portal.', 'success');
+              }}
+              onClose={() => setIsAdminLoginOpen(false)}
+            />
+          )}
+        </>
+      );
+    }
+
     return (
       <DevicePairingScreen
         onPairedSuccess={() => {

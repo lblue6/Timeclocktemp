@@ -16,6 +16,15 @@ export class DeviceService {
   }
 
   /**
+   * Checks if new device registration is locked.
+   * When true, unauthorized devices are prevented from pairing and are shown the restricted screen.
+   */
+  public static isRegistrationLocked(): boolean {
+    const row = db.prepare(`SELECT value FROM settings WHERE key = 'lock_device_registration'`).get() as { value: string } | undefined;
+    return row?.value === '1';
+  }
+
+  /**
    * Retrieves the current system pairing code.
    */
   public static getPairingCode(): string {
@@ -26,16 +35,22 @@ export class DeviceService {
   /**
    * Verifies if a given deviceId is authorized for the requested role.
    */
-  public static verifyDevice(deviceId: string, requiredRole?: DeviceRole): { isAuthorized: boolean; device: AuthorizedDevice | null; requireAuth: boolean } {
+  public static verifyDevice(deviceId: string, requiredRole?: DeviceRole): {
+    isAuthorized: boolean;
+    device: AuthorizedDevice | null;
+    requireAuth: boolean;
+    isRegistrationLocked: boolean;
+  } {
     const requireAuth = DeviceService.isAuthRequired();
+    const isRegistrationLocked = DeviceService.isRegistrationLocked();
 
     // If authorization enforcement is disabled (Dev / Demo mode), allow immediately
     if (!requireAuth) {
-      return { isAuthorized: true, device: null, requireAuth: false };
+      return { isAuthorized: true, device: null, requireAuth: false, isRegistrationLocked };
     }
 
     if (!deviceId || deviceId.trim().length === 0) {
-      return { isAuthorized: false, device: null, requireAuth: true };
+      return { isAuthorized: false, device: null, requireAuth: true, isRegistrationLocked };
     }
 
     const row = db.prepare(`
@@ -45,7 +60,7 @@ export class DeviceService {
     `).get(deviceId.trim()) as any;
 
     if (!row) {
-      return { isAuthorized: false, device: null, requireAuth: true };
+      return { isAuthorized: false, device: null, requireAuth: true, isRegistrationLocked };
     }
 
     // Update last seen timestamp
@@ -63,10 +78,10 @@ export class DeviceService {
     };
 
     if (requiredRole && device.deviceRole !== requiredRole && device.deviceRole !== 'ADMIN') {
-      return { isAuthorized: false, device, requireAuth: true };
+      return { isAuthorized: false, device, requireAuth: true, isRegistrationLocked };
     }
 
-    return { isAuthorized: true, device, requireAuth: true };
+    return { isAuthorized: true, device, requireAuth: true, isRegistrationLocked };
   }
 
   /**
@@ -79,6 +94,11 @@ export class DeviceService {
     ipAddress?: string,
     userAgent?: string
   ): { deviceId: string; device: AuthorizedDevice } {
+    // Check if new device registration is currently locked
+    if (DeviceService.isRegistrationLocked()) {
+      throw new Error('New device registration is currently locked by the administrator. Contact your supervisor to enable pairing.');
+    }
+
     const validCode = DeviceService.getPairingCode();
 
     if (pairingCode.trim().toUpperCase() !== validCode.trim().toUpperCase()) {
@@ -140,9 +160,17 @@ export class DeviceService {
   /**
    * Updates global device authorization settings.
    */
-  public static updateSettings(requireAuth: boolean, newPairingCode?: string): void {
+  public static updateSettings(
+    requireAuth: boolean,
+    newPairingCode?: string,
+    lockDeviceRegistration?: boolean
+  ): void {
     const updateStmt = db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`);
     updateStmt.run('require_device_authorization', requireAuth ? '1' : '0');
+
+    if (lockDeviceRegistration !== undefined) {
+      updateStmt.run('lock_device_registration', lockDeviceRegistration ? '1' : '0');
+    }
 
     if (newPairingCode && newPairingCode.trim().length > 0) {
       updateStmt.run('kiosk_pairing_code', newPairingCode.trim().toUpperCase());

@@ -77,6 +77,7 @@ export const api = {
         isAuthorized: boolean;
         device: AuthorizedDevice | null;
         requireAuth: boolean;
+        isRegistrationLocked: boolean;
       };
     }>('/devices/verify', {
       method: 'POST',
@@ -101,6 +102,7 @@ export const api = {
       data: {
         devices: AuthorizedDevice[];
         isAuthRequired: boolean;
+        isRegistrationLocked: boolean;
         pairingCode: string;
       };
     }>('/devices');
@@ -112,10 +114,14 @@ export const api = {
     });
   },
 
-  updateDeviceSettings: async (requireDeviceAuthorization: boolean, pairingCode?: string) => {
+  updateDeviceSettings: async (
+    requireDeviceAuthorization: boolean,
+    pairingCode?: string,
+    lockDeviceRegistration?: boolean
+  ) => {
     return request<{ success: boolean; message: string }>('/devices/settings', {
       method: 'PUT',
-      body: JSON.stringify({ requireDeviceAuthorization, pairingCode }),
+      body: JSON.stringify({ requireDeviceAuthorization, pairingCode, lockDeviceRegistration }),
     });
   },
 

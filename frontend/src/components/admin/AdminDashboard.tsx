@@ -60,6 +60,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const [devices, setDevices] = useState<AuthorizedDevice[]>([]);
   const [isAuthRequired, setIsAuthRequired] = useState(false);
+  const [isRegistrationLocked, setIsRegistrationLocked] = useState(false);
   const [pairingCode, setPairingCode] = useState('SURESTAFF-2026');
 
   const [settings, setSettings] = useState<SystemSettings | null>(null);
@@ -97,6 +98,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       setDevices(deviceRes.data?.devices || []);
       setIsAuthRequired(Boolean(deviceRes.data?.isAuthRequired));
+      setIsRegistrationLocked(Boolean(deviceRes.data?.isRegistrationLocked));
       setPairingCode(deviceRes.data?.pairingCode || 'SURESTAFF-2026');
 
       setSettings(setRes.data || null);
@@ -431,6 +433,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <AuthorizedDevicesTable
             devices={devices}
             isAuthRequired={isAuthRequired}
+            isRegistrationLocked={isRegistrationLocked}
             pairingCode={pairingCode}
             isLoading={isLoading}
             isDark={isDark}

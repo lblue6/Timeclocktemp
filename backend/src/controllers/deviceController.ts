@@ -53,6 +53,7 @@ export class DeviceController {
     try {
       const devices = DeviceService.getAll();
       const isAuthRequired = DeviceService.isAuthRequired();
+      const isRegistrationLocked = DeviceService.isRegistrationLocked();
       const pairingCode = DeviceService.getPairingCode();
 
       res.json({
@@ -60,6 +61,7 @@ export class DeviceController {
         data: {
           devices,
           isAuthRequired,
+          isRegistrationLocked,
           pairingCode,
         },
       });
@@ -90,8 +92,12 @@ export class DeviceController {
 
   public static updateSettings = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { requireDeviceAuthorization, pairingCode } = req.body;
-      DeviceService.updateSettings(Boolean(requireDeviceAuthorization), pairingCode);
+      const { requireDeviceAuthorization, pairingCode, lockDeviceRegistration } = req.body;
+      DeviceService.updateSettings(
+        Boolean(requireDeviceAuthorization),
+        pairingCode,
+        lockDeviceRegistration !== undefined ? Boolean(lockDeviceRegistration) : undefined
+      );
 
       res.json({
         success: true,

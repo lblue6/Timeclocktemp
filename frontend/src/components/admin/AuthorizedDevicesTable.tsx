@@ -11,11 +11,14 @@ import {
   RefreshCw,
   Info,
   Loader2,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 
 interface AuthorizedDevicesTableProps {
   devices: AuthorizedDevice[];
   isAuthRequired: boolean;
+  isRegistrationLocked?: boolean;
   pairingCode: string;
   isLoading: boolean;
   isDark?: boolean;
@@ -26,6 +29,7 @@ interface AuthorizedDevicesTableProps {
 export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
   devices,
   isAuthRequired,
+  isRegistrationLocked = false,
   pairingCode,
   isLoading,
   isDark = false,
@@ -33,14 +37,27 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
   onShowToast,
 }) => {
   const [requireAuth, setRequireAuth] = useState(isAuthRequired);
+  const [lockRegistration, setLockRegistration] = useState(isRegistrationLocked);
   const [code, setCode] = useState(pairingCode);
   const [isUpdatingSettings, setIsUpdatingSettings] = useState(false);
+
+  React.useEffect(() => {
+    setRequireAuth(isAuthRequired);
+  }, [isAuthRequired]);
+
+  React.useEffect(() => {
+    setLockRegistration(isRegistrationLocked);
+  }, [isRegistrationLocked]);
+
+  React.useEffect(() => {
+    setCode(pairingCode);
+  }, [pairingCode]);
 
   const handleToggleEnforcement = async (newValue: boolean) => {
     setRequireAuth(newValue);
     setIsUpdatingSettings(true);
     try {
-      await api.updateDeviceSettings(newValue, code);
+      await api.updateDeviceSettings(newValue, code, lockRegistration);
       onShowToast(
         newValue
           ? 'Device Authorization is now ENFORCED. Only paired devices can access.'
@@ -56,13 +73,33 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
     }
   };
 
+  const handleToggleRegistrationLock = async (newValue: boolean) => {
+    setLockRegistration(newValue);
+    setIsUpdatingSettings(true);
+    try {
+      await api.updateDeviceSettings(requireAuth, code, newValue);
+      onShowToast(
+        newValue
+          ? 'New device registration is now LOCKED. Unauthorized devices will see the Restricted Access screen.'
+          : 'New device registration is now OPEN. New devices can pair using the pairing key.',
+        'success'
+      );
+      onRefresh();
+    } catch (err: any) {
+      setLockRegistration(!newValue);
+      onShowToast(err.message || 'Failed to update registration lock setting.', 'error');
+    } finally {
+      setIsUpdatingSettings(false);
+    }
+  };
+
   const handleUpdatePairingCode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!code.trim()) return;
 
     setIsUpdatingSettings(true);
     try {
-      await api.updateDeviceSettings(requireAuth, code.trim());
+      await api.updateDeviceSettings(requireAuth, code.trim(), lockRegistration);
       onShowToast('Master Device Pairing Key updated successfully.', 'success');
       onRefresh();
     } catch (err: any) {
@@ -186,29 +223,100 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
         }`}
       >
         <div
-          className={`p-5 sm:p-6 border-b flex items-center justify-between ${
+          className={`p-5 sm:p-6 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
             isDark ? 'border-slate-700' : 'border-slate-200 bg-slate-50/50'
           }`}
         >
           <div>
-            <h4 className={`text-sm font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
-              Authorized Devices Roster ({devices.length})
-            </h4>
+            <div className="flex items-center space-x-2.5">
+              <h4 className={`text-sm font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                Authorized Devices Roster ({devices.length})
+              </h4>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                  lockRegistration
+                    ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800'
+                    : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                }`}
+              >
+                {lockRegistration ? 'Registration Locked' : 'Pairing Open'}
+              </span>
+            </div>
             <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
               Devices paired to use this Time Clock instance.
             </p>
           </div>
 
-          <button
-            onClick={onRefresh}
-            disabled={isLoading}
-            className={`p-2 rounded-lg transition-colors ${
-              isDark ? 'text-slate-400 hover:text-white hover:bg-slate-700' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-200'
-            }`}
-            title="Refresh Devices"
-          >
-            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-          </button>
+          {/* Controls: Lock New Registrations Toggle + Refresh Button */}
+          <div className="flex items-center space-x-3 self-end sm:self-auto">
+            {/* Toggle Switch */}
+            <div className="flex items-center space-x-2.5 bg-slate-100 dark:bg-slate-700/60 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-600 shadow-2xs">
+              <span className={`text-xs font-bold flex items-center space-x-1.5 ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                {lockRegistration ? (
+                  <Lock className="w-3.5 h-3.5 text-rose-500" />
+                ) : (
+                  <Unlock className="w-3.5 h-3.5 text-emerald-500" />
+                )}
+                <span>Lock Device Registrations</span>
+              </span>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={lockRegistration}
+                disabled={isUpdatingSettings}
+                onClick={() => handleToggleRegistrationLock(!lockRegistration)}
+                className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 ${
+                  lockRegistration ? 'bg-rose-600' : 'bg-slate-300 dark:bg-slate-600'
+                }`}
+                title={lockRegistration ? 'New registrations are LOCKED' : 'New registrations are OPEN'}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                    lockRegistration ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Refresh Button */}
+            <button
+              onClick={onRefresh}
+              disabled={isLoading}
+              className={`p-2 rounded-lg transition-colors ${
+                isDark ? 'text-slate-400 hover:text-white hover:bg-slate-700' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-200'
+              }`}
+              title="Refresh Devices"
+            >
+              <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+        </div>
+
+        {/* Explanatory Banner Below Header - Direct Requirement from User */}
+        <div
+          className={`px-5 sm:px-6 py-3 border-b text-xs flex items-center space-x-2.5 transition-colors ${
+            lockRegistration
+              ? isDark
+                ? 'bg-rose-950/30 border-slate-700 text-rose-300'
+                : 'bg-rose-50/90 border-slate-200 text-rose-900'
+              : isDark
+                ? 'bg-slate-800/60 border-slate-700 text-slate-400'
+                : 'bg-slate-50 border-slate-200 text-slate-600'
+          }`}
+        >
+          <Info className="w-4 h-4 flex-shrink-0" />
+          <p className="leading-relaxed">
+            {lockRegistration ? (
+              <span>
+                <strong>Device Registration Lock: (LOCKED)</strong> Further device pairing is blocked. New visitors cannot access the pairing key and will see the Restricted Access screen.
+              </span>
+            ) : (
+              <span>
+                <strong>Device Registration Lock:(OPEN)</strong> New devices can currently enter the pairing key to pair as a Tablet or Pc.
+              </span>
+            )}
+          </p>
         </div>
 
         <div className="overflow-x-auto">
