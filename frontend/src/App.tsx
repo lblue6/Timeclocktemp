@@ -99,21 +99,7 @@ export const App: React.FC = () => {
       return (
         <>
           <ToastContainer toasts={toasts} onDismiss={removeToast} />
-          <DeviceAccessRestrictedScreen
-            onRetry={checkDeviceAuth}
-            onOpenAdminLogin={() => setIsAdminLoginOpen(true)}
-          />
-          {isAdminLoginOpen && (
-            <AdminLoginModal
-              onSuccess={() => {
-                setIsAdminLoginOpen(false);
-                setIsDeviceAuthorized(true);
-                setCurrentView('admin');
-                addToast('Welcome to Admin Portal.', 'success');
-              }}
-              onClose={() => setIsAdminLoginOpen(false)}
-            />
-          )}
+          <DeviceAccessRestrictedScreen onRetry={checkDeviceAuth} />
         </>
       );
     }
