@@ -149,6 +149,7 @@ export interface SystemSettings {
   duplicatePunchThresholdSeconds: number;
   requireDeviceAuthorization: boolean;
   lockDeviceRegistration: boolean;
+  operatingMode?: 'kiosk' | 'admin';
   kioskPairingCode: string;
   // Punch Time Rounding & Grace Windows
   enablePunchRounding: boolean;

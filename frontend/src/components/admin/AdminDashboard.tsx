@@ -26,11 +26,13 @@ import {
 interface AdminDashboardProps {
   onBackToKiosk: () => void;
   onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
+  onSettingsUpdated?: (settings: SystemSettings) => void;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onBackToKiosk,
   onShowToast,
+  onSettingsUpdated,
 }) => {
   const { t } = useLanguage();
 
@@ -228,18 +230,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       <header className={`border-b sticky top-0 z-30 shadow-xs transition-colors ${isDark ? 'bg-slate-800/90 backdrop-blur-md border-slate-700' : 'bg-white border-slate-200/90'}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center space-x-4">
-            <button
-              onClick={onBackToKiosk}
-              className={`flex items-center space-x-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors border ${
-                isDark
-                  ? 'bg-slate-700 hover:bg-slate-600 text-slate-200 border-slate-600'
-                  : 'bg-slate-50 hover:bg-sky-50 text-slate-700 hover:text-sky-700 border-slate-300 shadow-2xs'
-              }`}
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Back to Terminal</span>
-            </button>
-            <div className={`h-6 w-px ${isDark ? 'bg-slate-700' : 'bg-slate-300'}`} />
+            {settings?.operatingMode !== 'admin' && (
+              <>
+                <button
+                  onClick={onBackToKiosk}
+                  className={`flex items-center space-x-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors border ${
+                    isDark
+                      ? 'bg-slate-700 hover:bg-slate-600 text-slate-200 border-slate-600'
+                      : 'bg-slate-50 hover:bg-sky-50 text-slate-700 hover:text-sky-700 border-slate-300 shadow-2xs'
+                  }`}
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back to Terminal</span>
+                </button>
+                <div className={`h-6 w-px ${isDark ? 'bg-slate-700' : 'bg-slate-300'}`} />
+              </>
+            )}
             <div className="flex items-center space-x-2">
               <ShieldCheck className="w-5 h-5 text-sky-500" />
               <h1 className={`text-base sm:text-lg font-bold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
@@ -471,7 +477,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           currentSettings={settings}
           currentTheme={adminTheme}
           onThemeChange={(th) => setAdminTheme(th)}
-          onSuccess={(msg) => {
+          onSuccess={(msg, updatedSettings) => {
+            if (updatedSettings) {
+              setSettings(updatedSettings);
+              onSettingsUpdated?.(updatedSettings);
+            }
             onShowToast(msg, 'success');
             loadData();
           }}

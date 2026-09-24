@@ -2,13 +2,13 @@ import React, { useState } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { SystemSettings } from '../../types';
 import { api } from '../../services/api';
-import { X, Loader2, Settings, ShieldAlert, Sun, Moon, Eye, EyeOff, RotateCcw, Clock } from 'lucide-react';
+import { X, Loader2, Settings, ShieldAlert, Sun, Moon, Eye, EyeOff, RotateCcw, Clock, Tablet, Laptop } from 'lucide-react';
 
 interface SettingsModalProps {
   currentSettings: SystemSettings | null;
   currentTheme: 'light' | 'dark';
   onThemeChange: (theme: 'light' | 'dark') => void;
-  onSuccess: (message: string) => void;
+  onSuccess: (message: string, updatedSettings?: SystemSettings) => void;
   onClose: () => void;
 }
 
@@ -46,6 +46,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [theme, setTheme] = useState<'light' | 'dark'>(currentTheme);
+  const [operatingMode, setOperatingMode] = useState<'kiosk' | 'admin'>(
+    currentSettings?.operatingMode || 'admin'
+  );
   const [companyName, setCompanyName] = useState(currentSettings?.companyName || 'Fibre Drum Sales , Inc.');
   const [timeoutSeconds, setTimeoutSeconds] = useState(currentSettings?.punchSuccessTimeoutSeconds || 4);
   const [thresholdSeconds, setThresholdSeconds] = useState(currentSettings?.duplicatePunchThresholdSeconds || 60);
@@ -87,8 +90,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       onThemeChange(theme);
 
       // 2. Update general settings
-      await api.updateSettings({
+      const res = await api.updateSettings({
         companyName: companyName.trim(),
+        operatingMode,
         punchSuccessTimeoutSeconds: timeoutSeconds,
         duplicatePunchThresholdSeconds: thresholdSeconds,
         enablePunchRounding,
@@ -114,7 +118,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         await api.updateAdminPin(currentAdminPin, newAdminPin);
       }
 
-      onSuccess('System settings updated successfully.');
+      onSuccess('System settings updated successfully.', res.data);
       onClose();
     } catch (err: any) {
       setError(err.message || 'Failed to update system settings.');
@@ -286,6 +290,57 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                   <p className="text-[11px] text-slate-500 font-medium mt-1 pl-1">
                     * This appearance theme applies exclusively to the Admin Portal.
+                  </p>
+                </div>
+
+                {/* Operating Mode (Kiosk Mode vs Admin Mode) */}
+                <div>
+                  <label className={`block text-xs font-bold uppercase tracking-wider mb-2 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                    System Operating Mode
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setOperatingMode('kiosk')}
+                      className={`p-3.5 rounded-xl border text-xs font-bold flex flex-col items-center justify-center space-y-1.5 transition-all text-center ${
+                        operatingMode === 'kiosk'
+                          ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 shadow-xs ring-1 ring-sky-500'
+                          : isDark
+                          ? 'border-slate-700 bg-slate-700/50 text-slate-400 hover:text-white'
+                          : 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <div className="flex items-center space-x-1.5">
+                        <Tablet className="w-4 h-4 text-sky-500" />
+                        <span>Kiosk Mode</span>
+                      </div>
+                      <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                        Terminal with Admin Portal button
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setOperatingMode('admin')}
+                      className={`p-3.5 rounded-xl border text-xs font-bold flex flex-col items-center justify-center space-y-1.5 transition-all text-center ${
+                        operatingMode === 'admin'
+                          ? 'border-sky-500 bg-sky-950/60 text-sky-300 shadow-xs ring-1 ring-sky-500'
+                          : isDark
+                          ? 'border-slate-700 bg-slate-700/50 text-slate-400 hover:text-white'
+                          : 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <div className="flex items-center space-x-1.5">
+                        <Laptop className="w-4 h-4 text-purple-400" />
+                        <span>Admin Mode</span>
+                      </div>
+                      <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                        Admin Portal directly without Back button
+                      </span>
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-500 font-medium mt-1.5 pl-1">
+                    * In Kiosk Mode, the normal terminal is displayed. In Admin Mode, the system directly displays the Admin Portal and removes the &quot;Back to Terminal&quot; button.
                   </p>
                 </div>
 

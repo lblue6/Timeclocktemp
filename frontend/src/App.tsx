@@ -7,19 +7,18 @@ import { AdminDashboard } from './components/admin/AdminDashboard';
 import { DevicePairingScreen } from './components/common/DevicePairingScreen';
 import { DeviceAccessRestrictedScreen } from './components/common/DeviceAccessRestrictedScreen';
 import { ToastContainer, ToastMessage } from './components/common/Toast';
-import { SystemSettings, PunchType, AuthorizedDevice } from './types';
+import { SystemSettings, PunchType } from './types';
 import { api } from './services/api';
 import { Loader2 } from 'lucide-react';
 
 export const App: React.FC = () => {
-  // Navigation View: 'kiosk' | 'admin'
-  const [currentView, setCurrentView] = useState<'kiosk' | 'admin'>('kiosk');
+  // Navigation View: 'kiosk' | 'admin' (defaults to 'admin' mode as requested)
+  const [currentView, setCurrentView] = useState<'kiosk' | 'admin'>('admin');
 
   // Device Security State
   const [isDeviceChecking, setIsDeviceChecking] = useState<boolean>(true);
   const [isDeviceAuthorized, setIsDeviceAuthorized] = useState<boolean>(true);
   const [isRegistrationLocked, setIsRegistrationLocked] = useState<boolean>(false);
-  const [currentDevice, setCurrentDevice] = useState<AuthorizedDevice | null>(null);
 
   // Modals & States
   const [successData, setSuccessData] = useState<{
@@ -55,7 +54,6 @@ export const App: React.FC = () => {
     try {
       const res = await api.verifyDevice();
       setIsDeviceAuthorized(res.data.isAuthorized);
-      setCurrentDevice(res.data.device);
       setIsRegistrationLocked(Boolean(res.data.isRegistrationLocked));
     } catch {
       // In case of network delay, fallback to allowed
@@ -65,25 +63,34 @@ export const App: React.FC = () => {
     }
   };
 
-  // Load Settings
-  const fetchSettings = async () => {
-    try {
-      const res = await api.getSettings();
-      if (res.data) setSettings(res.data);
-    } catch {
-      // Backend starting up
-    }
-  };
-
+  // Initial load: Verify device and fetch initial system settings
   useEffect(() => {
-    checkDeviceAuth();
-    fetchSettings();
+    const initialize = async () => {
+      await checkDeviceAuth();
+      try {
+        const res = await api.getSettings();
+        if (res.data) {
+          setSettings(res.data);
+          const isExplicitAdminUrl =
+            window.location.hash === '#admin' ||
+            window.location.search.includes('admin=true');
 
-    // Check if URL specifies direct admin entry (e.g. http://localhost:3000/#admin or ?admin=true)
-    if (window.location.hash === '#admin' || window.location.search.includes('admin=true')) {
-      setIsAdminLoginOpen(true);
-    }
-  }, [currentView]);
+          if (isExplicitAdminUrl) {
+            setCurrentView('admin');
+            setIsAdminLoginOpen(true);
+          } else if (res.data.operatingMode === 'kiosk') {
+            setCurrentView('kiosk');
+          } else {
+            setCurrentView('admin');
+          }
+        }
+      } catch {
+        // Backend starting up
+      }
+    };
+
+    initialize();
+  }, []);
 
   if (isDeviceChecking) {
     return (
@@ -114,22 +121,9 @@ export const App: React.FC = () => {
     );
   }
 
-  // Admin button visibility logic:
-  // Automatically hide on Network IP address (e.g. 192.168.x.x, 10.x.x.x, tablet LAN connections)
-  // Show only on localhost / 127.0.0.1 (Manager PC), when device is paired as ADMIN, or when accessing via #admin
-  const isLocalhost =
-    window.location.hostname === 'localhost' ||
-    window.location.hostname === '127.0.0.1' ||
-    window.location.hostname === '';
-
-  const isExplicitAdminUrl =
-    window.location.hash === '#admin' ||
-    window.location.search.includes('admin=true');
-
-  const showAdminButton =
-    isExplicitAdminUrl ||
-    currentDevice?.deviceRole === 'ADMIN' ||
-    (isLocalhost && !window.location.search.includes('kiosk=true') && currentDevice?.deviceRole !== 'KIOSK');
+  // In Kiosk terminal mode, the Admin Portal button is always available
+  // and protected by the Master Admin PIN modal.
+  const showAdminButton = true;
 
   return (
     <div className="min-h-screen bg-[#2A2E35] selection:bg-[#00A3FF] selection:text-white">
@@ -163,6 +157,7 @@ export const App: React.FC = () => {
         <AdminDashboard
           onBackToKiosk={() => setCurrentView('kiosk')}
           onShowToast={(msg, type) => addToast(msg, type)}
+          onSettingsUpdated={(updated) => setSettings(updated)}
         />
       )}
 

@@ -115,6 +115,7 @@ function seedDefaultSettings(): void {
     min_sign_out_threshold_seconds: '3600', // 1 hour minimum required before allowing Sign Out
     require_device_authorization: '0', // Defaults to 0 for seamless local dev/demo testing
     lock_device_registration: '0', // 1 = Registration locked (shows restricted screen to new devices), 0 = Open for pairing
+    operating_mode: 'admin', // 'admin' = direct admin portal workstation (default), 'kiosk' = punch terminal
     kiosk_pairing_code: 'SURESTAFF-2026', // Pairing key for production binding
     // Punch Time Rounding & Grace Windows defaults
     enable_punch_rounding: '1',

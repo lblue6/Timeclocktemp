@@ -27,9 +27,10 @@ const ToastItem: React.FC<{ toast: ToastMessage; onDismiss: (id: string) => void
   onDismiss,
 }) => {
   useEffect(() => {
+    // Auto-dismiss toast message after 2 seconds
     const timer = setTimeout(() => {
       onDismiss(toast.id);
-    }, 4000);
+    }, 2000);
     return () => clearTimeout(timer);
   }, [toast.id, onDismiss]);
 
