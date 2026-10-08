@@ -186,7 +186,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
             }`}
           >
             <CalendarDays className="w-3.5 h-3.5" />
-            <span>Daily View (Day-by-Day)</span>
+            <span>{t('daily_view')}</span>
           </button>
 
           <button
@@ -202,7 +202,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
             }`}
           >
             <Calendar className="w-3.5 h-3.5" />
-            <span>Date Range</span>
+            <span>{t('date_range')}</span>
           </button>
         </div>
 
@@ -365,7 +365,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                   : 'bg-white border border-slate-300 text-slate-800 shadow-2xs'
               }`}
             >
-              <option value="">All Employees (001 - 013)</option>
+              <option value="">{t('all_employees')} (001 - 013)</option>
               {employees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
                   {emp.firstName} {emp.lastName} (Badge #{emp.badgeNumber})
@@ -443,13 +443,13 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
               <tr>
                 {/* Circle column when in Edit Mode */}
                 {isEditMode && <th className="py-3.5 px-4 w-12 text-center"></th>}
-                <th className="py-3.5 px-6">Date</th>
-                <th className="py-3.5 px-6">Employee</th>
-                <th className="py-3.5 px-6">Badge #</th>
-                <th className="py-3.5 px-6">Sign In (Clock In)</th>
-                <th className="py-3.5 px-6">Sign Out (Clock Out)</th>
-                <th className="py-3.5 px-6">Hours Worked</th>
-                <th className="py-3.5 px-6 text-right">Status</th>
+                <th className="py-3.5 px-6">{t('filter_date')}</th>
+                <th className="py-3.5 px-6">{t('employee')}</th>
+                <th className="py-3.5 px-6">{t('badge_number')}</th>
+                <th className="py-3.5 px-6">{t('clock_in')}</th>
+                <th className="py-3.5 px-6">{t('clock_out')}</th>
+                <th className="py-3.5 px-6">{t('hours_worked')}</th>
+                <th className="py-3.5 px-6 text-right">{t('status')}</th>
               </tr>
             </thead>
             <tbody className={`divide-y ${isDark ? 'divide-slate-700/60 text-slate-300' : 'divide-slate-200 text-slate-800'}`}>

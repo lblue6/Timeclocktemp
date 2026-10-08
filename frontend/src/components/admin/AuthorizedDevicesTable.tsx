@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useLanguage } from '../../context/LanguageContext';
 import { AuthorizedDevice } from '../../types';
 import { api } from '../../services/api';
 import {
@@ -36,6 +37,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
   onRefresh,
   onShowToast,
 }) => {
+  const { t } = useLanguage();
   const [requireAuth, setRequireAuth] = useState(isAuthRequired);
   const [lockRegistration, setLockRegistration] = useState(isRegistrationLocked);
   const [code, setCode] = useState(pairingCode);
@@ -329,11 +331,11 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
               }`}
             >
               <tr>
-                <th className="py-3.5 px-6">Device</th>
-                <th className="py-3.5 px-6">Role</th>
-                <th className="py-3.5 px-6">Device ID / Token</th>
-                <th className="py-3.5 px-6">Last Active</th>
-                <th className="py-3.5 px-6 text-right">Actions</th>
+                <th className="py-3.5 px-6">{t('device_name')}</th>
+                <th className="py-3.5 px-6">{t('role')}</th>
+                <th className="py-3.5 px-6">{t('device_fingerprint')}</th>
+                <th className="py-3.5 px-6">{t('last_seen')}</th>
+                <th className="py-3.5 px-6 text-right">{t('actions')}</th>
               </tr>
             </thead>
             <tbody className={`divide-y ${isDark ? 'divide-slate-700/60 text-slate-300' : 'divide-slate-200 text-slate-800'}`}>
@@ -412,7 +414,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
                       <button
                         onClick={() => handleRevokeDevice(dev.id, dev.deviceName)}
                         className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-md transition-colors"
-                        title="Revoke Device Access"
+                        title={t('revoke')}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

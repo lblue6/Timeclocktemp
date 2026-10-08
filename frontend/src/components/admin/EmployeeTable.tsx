@@ -90,7 +90,7 @@ export const EmployeeTable: React.FC<EmployeeTableProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              All ({employees.length})
+              {t('all_filter')} ({employees.length})
             </button>
             <button
               onClick={() => setStatusFilter('ACTIVE')}
@@ -104,7 +104,7 @@ export const EmployeeTable: React.FC<EmployeeTableProps> = ({
                   : 'text-slate-600 hover:text-emerald-700'
               }`}
             >
-              Active
+              {t('active')}
             </button>
             <button
               onClick={() => setStatusFilter('INACTIVE')}
@@ -118,7 +118,7 @@ export const EmployeeTable: React.FC<EmployeeTableProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Inactive
+              {t('inactive')}
             </button>
           </div>
 
@@ -143,12 +143,12 @@ export const EmployeeTable: React.FC<EmployeeTableProps> = ({
             }`}
           >
             <tr>
-              <th className="py-3.5 px-6">Employee</th>
-              <th className="py-3.5 px-6">Badge #</th>
-              <th className="py-3.5 px-6">Department</th>
-              <th className="py-3.5 px-6">Role</th>
-              <th className="py-3.5 px-6">Status</th>
-              <th className="py-3.5 px-6 text-right">Actions</th>
+              <th className="py-3.5 px-6">{t('employee')}</th>
+              <th className="py-3.5 px-6">{t('badge_number')}</th>
+              <th className="py-3.5 px-6">{t('department')}</th>
+              <th className="py-3.5 px-6">{t('role')}</th>
+              <th className="py-3.5 px-6">{t('status')}</th>
+              <th className="py-3.5 px-6 text-right">{t('actions')}</th>
             </tr>
           </thead>
           <tbody className={`divide-y ${isDark ? 'divide-slate-700/60 text-slate-300' : 'divide-slate-200 text-slate-800'}`}>
@@ -226,21 +226,21 @@ export const EmployeeTable: React.FC<EmployeeTableProps> = ({
                     <div className="flex items-center justify-end space-x-2">
                       <button
                         onClick={() => onResetPin(emp)}
-                        title="Reset PIN"
+                        title={t('reset_pin')}
                         className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-md transition-colors border border-transparent hover:border-amber-200"
                       >
                         <KeyRound className="w-4 h-4" />
                       </button>
                       <button
                         onClick={() => onEditEmployee(emp)}
-                        title="Edit Employee"
+                        title={t('edit_employee')}
                         className="p-1.5 text-slate-500 hover:text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/40 rounded-md transition-colors border border-transparent hover:border-sky-200"
                       >
                         <Edit2 className="w-4 h-4" />
                       </button>
                       <button
                         onClick={() => onDeleteEmployee(emp.id)}
-                        title="Delete Employee"
+                        title={t('delete')}
                         className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-md transition-colors border border-transparent hover:border-rose-200"
                       >
                         <Trash2 className="w-4 h-4" />

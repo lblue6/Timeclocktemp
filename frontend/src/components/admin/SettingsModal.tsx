@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
-import { SystemSettings } from '../../types';
+import { SupportedLanguage, SystemSettings } from '../../types';
 import { api } from '../../services/api';
-import { X, Loader2, Settings, ShieldAlert, Sun, Moon, Eye, EyeOff, RotateCcw, Clock, Tablet, Laptop } from 'lucide-react';
+import { X, Loader2, Settings, ShieldAlert, Eye, EyeOff, RotateCcw, Clock, Tablet, Laptop, Globe, Check } from 'lucide-react';
 
 interface SettingsModalProps {
   currentSettings: SystemSettings | null;
   currentTheme: 'light' | 'dark';
-  onThemeChange: (theme: 'light' | 'dark') => void;
   onSuccess: (message: string, updatedSettings?: SystemSettings) => void;
   onClose: () => void;
 }
@@ -39,13 +38,18 @@ type SettingsTab = 'general' | 'rounding' | 'security';
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   currentSettings,
   currentTheme,
-  onThemeChange,
   onSuccess,
   onClose,
 }) => {
-  const { t } = useLanguage();
+  const { language, setLanguage, t } = useLanguage();
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
-  const [theme, setTheme] = useState<'light' | 'dark'>(currentTheme);
+
+  // Supported System Languages configuration (English labels only, no flags)
+  const languageOptions: { id: SupportedLanguage; label: string }[] = [
+    { id: 'en', label: 'English' },
+    { id: 'es', label: 'Spanish' },
+    { id: 'fr', label: 'French' },
+  ];
   const [operatingMode, setOperatingMode] = useState<'kiosk' | 'admin'>(
     currentSettings?.operatingMode || 'admin'
   );
@@ -85,11 +89,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setIsSubmitting(true);
 
     try {
-      // 1. Update theme in localStorage & callback
-      localStorage.setItem('admin_portal_theme', theme);
-      onThemeChange(theme);
-
-      // 2. Update general settings
+      // 1. Update general settings
       const res = await api.updateSettings({
         companyName: companyName.trim(),
         operatingMode,
@@ -104,7 +104,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         signOutLateGraceMinutes: Number(signOutLateGrace),
       });
 
-      // 3. Update Admin PIN if filled
+      // 2. Update Admin PIN if filled
       if (newAdminPin.trim()) {
         if (newAdminPin !== verifyAdminPin) {
           throw new Error('New Admin PIN and confirmation do not match.');
@@ -146,7 +146,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
-  const isDark = theme === 'dark';
+  const isDark = currentTheme === 'dark';
   const inRange = calculateGraceRange(shiftStartTime, signInEarlyGrace, signInLateGrace);
   const outRange = calculateGraceRange(shiftEndTime, signOutEarlyGrace, signOutLateGrace);
 
@@ -177,7 +177,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {t('settings')}
               </h3>
               <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
-                Configure system preferences, shift rounding, and credentials
+                {t('settings_subtitle')}
               </p>
             </div>
           </div>
@@ -198,7 +198,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               }`}
             >
               <Settings className="w-3.5 h-3.5" />
-              <span>General</span>
+              <span>{t('tab_general')}</span>
+              {activeTab === 'general' && (
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              )}
             </button>
 
             <button
@@ -215,8 +218,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               }`}
             >
               <Clock className="w-3.5 h-3.5" />
-              <span>Punch Rounding</span>
-              {enablePunchRounding && (
+              <span>{t('tab_rounding')}</span>
+              {activeTab === 'rounding' && (
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               )}
             </button>
@@ -235,7 +238,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               }`}
             >
               <ShieldAlert className="w-3.5 h-3.5" />
-              <span>Security & Cycle</span>
+              <span>{t('tab_security')}</span>
+              {activeTab === 'security' && (
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              )}
             </button>
           </div>
         </div>
@@ -249,54 +255,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             )}
 
-            {/* TAB 1: General & Appearance */}
+            {/* TAB 1: General */}
             {activeTab === 'general' && (
               <div className="space-y-5">
-                {/* Admin Portal Theme */}
-                <div>
-                  <label className={`block text-xs font-bold uppercase tracking-wider mb-2 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                    Admin Portal Appearance
-                  </label>
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setTheme('light')}
-                      className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-center space-x-2 transition-all ${
-                        theme === 'light'
-                          ? 'border-sky-500 bg-sky-50 text-sky-700 shadow-xs ring-1 ring-sky-500'
-                          : isDark
-                          ? 'border-slate-700 bg-slate-700/50 text-slate-400 hover:text-white'
-                          : 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Sun className="w-4 h-4 text-amber-500" />
-                      <span>Light Mode</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setTheme('dark')}
-                      className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-center space-x-2 transition-all ${
-                        theme === 'dark'
-                          ? 'border-sky-500 bg-sky-950/60 text-sky-300 shadow-xs ring-1 ring-sky-500'
-                          : isDark
-                          ? 'border-slate-700 bg-slate-700/50 text-slate-400 hover:text-white'
-                          : 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Moon className="w-4 h-4 text-sky-400" />
-                      <span>Dark Mode</span>
-                    </button>
-                  </div>
-                  <p className="text-[11px] text-slate-500 font-medium mt-1 pl-1">
-                    * This appearance theme applies exclusively to the Admin Portal.
-                  </p>
-                </div>
-
                 {/* Operating Mode (Kiosk Mode vs Admin Mode) */}
                 <div>
                   <label className={`block text-xs font-bold uppercase tracking-wider mb-2 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                    System Operating Mode
+                    {t('operating_mode_label')}
                   </label>
                   <div className="grid grid-cols-2 gap-3">
                     <button
@@ -312,10 +277,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     >
                       <div className="flex items-center space-x-1.5">
                         <Tablet className="w-4 h-4 text-sky-500" />
-                        <span>Kiosk Mode</span>
+                        <span>{t('kiosk_mode_title')}</span>
                       </div>
                       <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
-                        Terminal with Admin Portal button
+                        {t('kiosk_mode_desc')}
                       </span>
                     </button>
 
@@ -332,22 +297,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     >
                       <div className="flex items-center space-x-1.5">
                         <Laptop className="w-4 h-4 text-purple-400" />
-                        <span>Admin Mode</span>
+                        <span>{t('admin_mode_title')}</span>
                       </div>
                       <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
-                        Admin Portal directly without Back button
+                        {t('admin_mode_desc')}
                       </span>
                     </button>
                   </div>
                   <p className="text-[11px] text-slate-500 font-medium mt-1.5 pl-1">
-                    * In Kiosk Mode, the normal terminal is displayed. In Admin Mode, the system directly displays the Admin Portal and removes the &quot;Back to Terminal&quot; button.
+                    {t('operating_mode_note')}
                   </p>
                 </div>
 
                 {/* Company Name */}
                 <div>
                   <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                    Company Name (Kiosk Title)
+                    {t('company_name_label')}
                   </label>
                   <input
                     type="text"
@@ -364,7 +329,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {/* Success Modal Timeout */}
                   <div>
                     <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                      Success Timeout (Seconds)
+                      {t('success_timeout_label')}
                     </label>
                     <input
                       type="number"
@@ -381,7 +346,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {/* Duplicate Punch Threshold */}
                   <div>
                     <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                      Duplicate Cooldown (Seconds)
+                      {t('duplicate_cooldown_label')}
                     </label>
                     <input
                       type="number"
@@ -394,6 +359,46 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       }`}
                     />
                   </div>
+                </div>
+
+                {/* System Language Selector */}
+                <div>
+                  <div className="flex items-center space-x-2 mb-2">
+                    <Globe className="w-4 h-4 text-sky-500" />
+                    <label className={`block text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                      {t('system_language')}
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-3">
+                    {languageOptions.map((langOpt) => {
+                      const isSelected = language === langOpt.id;
+                      return (
+                        <button
+                          key={langOpt.id}
+                          type="button"
+                          onClick={() => setLanguage(langOpt.id)}
+                          className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-center transition-all text-center relative ${
+                            isSelected
+                              ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 shadow-xs ring-1 ring-sky-500'
+                              : isDark
+                              ? 'border-slate-700 bg-slate-700/50 text-slate-300 hover:text-white hover:border-slate-600'
+                              : 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:border-slate-400'
+                          }`}
+                        >
+                          <span className="font-bold">{langOpt.label}</span>
+                          {isSelected && (
+                            <div className="absolute top-1.5 right-1.5">
+                              <Check className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11px] text-slate-500 font-medium mt-1.5 pl-1">
+                    {t('language_helper')}
+                  </p>
                 </div>
               </div>
             )}
@@ -410,7 +415,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="flex items-center space-x-2">
                       <Clock className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                       <h4 className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-                        Automated Punch Rounding
+                        {t('automated_rounding')}
                       </h4>
                     </div>
 
@@ -421,7 +426,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       className="flex items-center space-x-2 cursor-pointer select-none focus:outline-none"
                     >
                       <span className={`text-xs font-bold ${enablePunchRounding ? 'text-sky-600 dark:text-sky-400' : 'text-slate-500'}`}>
-                        {enablePunchRounding ? 'Active' : 'Disabled'}
+                        {enablePunchRounding ? t('active_badge') : t('disabled_badge')}
                       </span>
                       <div
                         className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors ${
@@ -438,7 +443,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
 
                   <p className={`text-[11px] leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
-                    When active, punches made within the tolerance windows snap to the scheduled shift times for clean payroll calculation while preserving actual raw punch timestamps.
+                    {t('rounding_description')}
                   </p>
                 </div>
 
@@ -449,14 +454,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div className="flex items-center space-x-1.5 mb-3">
                         <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                         <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
-                          Sign In (Clock In) Window
+                          {t('shift_start_time')}
                         </span>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
                           <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                            Target Shift Start
+                            {t('scheduled_start')}
                           </label>
                           <input
                             type="time"
@@ -470,7 +475,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                         <div>
                           <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                            Early Grace (Min Before)
+                            {t('early_window')}
                           </label>
                           <input
                             type="number"
@@ -486,7 +491,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                         <div>
                           <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                            Late Grace (Min After)
+                            {t('late_window')}
                           </label>
                           <input
                             type="number"
@@ -502,7 +507,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </div>
 
                       <div className="mt-3 text-[11px] text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-900/50 p-2.5 rounded-lg font-semibold">
-                        ⚡ {t('language_label') === 'Idioma' ? `Cualquier fichaje entre ${inRange.start} y ${inRange.end} se registrará como ${inRange.target}.` : `Any punch between ${inRange.start} and ${inRange.end} will be recorded as ${inRange.target}.`}
+                        {language === 'es'
+                          ? `Cualquier fichaje entre ${inRange.start} y ${inRange.end} se registrará como ${inRange.target}.`
+                          : language === 'fr'
+                          ? `Tout pointage entre ${inRange.start} et ${inRange.end} sera enregistré à ${inRange.target}.`
+                          : `Any punch between ${inRange.start} and ${inRange.end} will be recorded as ${inRange.target}.`}
                       </div>
                     </div>
 
@@ -511,14 +520,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div className="flex items-center space-x-1.5 mb-3">
                         <span className="w-2.5 h-2.5 rounded-full bg-sky-500" />
                         <span className="text-xs font-bold text-sky-700 dark:text-sky-400 uppercase tracking-wider">
-                          Sign Out (Clock Out) Window
+                          {t('shift_end_time')}
                         </span>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
                           <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                            Target Shift End
+                            {t('scheduled_end')}
                           </label>
                           <input
                             type="time"
@@ -532,7 +541,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                         <div>
                           <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                            Early Grace (Min Before)
+                            {t('early_window')}
                           </label>
                           <input
                             type="number"
@@ -548,7 +557,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                         <div>
                           <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                            Late Grace (Min After)
+                            {t('late_window')}
                           </label>
                           <input
                             type="number"
@@ -564,15 +573,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </div>
 
                       <div className="mt-3 text-[11px] text-sky-800 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-900/50 p-2.5 rounded-lg font-semibold">
-                        ⚡ {t('language_label') === 'Idioma' ? `Cualquier fichaje entre ${outRange.start} y ${outRange.end} se registrará como ${outRange.target}.` : `Any punch between ${outRange.start} and ${outRange.end} will be recorded as ${outRange.target}.`}
+                        {language === 'es'
+                          ? `Cualquier fichaje entre ${outRange.start} y ${outRange.end} se registrará como ${outRange.target}.`
+                          : language === 'fr'
+                          ? `Tout pointage entre ${outRange.start} et ${outRange.end} sera enregistré à ${outRange.target}.`
+                          : `Any punch between ${outRange.start} and ${outRange.end} will be recorded as ${outRange.target}.`}
                       </div>
                     </div>
                   </div>
                 ) : (
                   <div className={`p-8 text-center rounded-xl border ${isDark ? 'border-slate-700 bg-slate-800/40' : 'border-slate-200 bg-slate-50'}`}>
                     <Clock className="w-10 h-10 text-slate-400 mx-auto mb-2 opacity-60" />
-                    <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">Punch Rounding is currently disabled.</p>
-                    <p className="text-xs text-slate-500 mt-1">All employee punches will be recorded at the exact physical timestamp.</p>
+                    <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">{t('disabled_badge')}</p>
+                    <p className="text-xs text-slate-500 mt-1">{t('rounding_description')}</p>
                   </div>
                 )}
               </div>
@@ -585,7 +598,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className={`p-4 rounded-xl border ${isDark ? 'bg-slate-700/30 border-slate-700' : 'bg-slate-100/60 border-slate-200'}`}>
                   <h4 className={`text-xs font-bold uppercase tracking-wider mb-3 flex items-center space-x-1.5 ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>
                     <ShieldAlert className="w-4 h-4 text-amber-500" />
-                    <span>Change Admin Portal PIN</span>
+                    <span>{t('change_admin_pin')}</span>
                   </h4>
 
                   <div className="space-y-3">
@@ -593,7 +606,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="relative">
                       <input
                         type={showCurrentPin ? 'text' : 'password'}
-                        placeholder="Current Admin PIN"
+                        placeholder={t('current_admin_pin')}
                         value={currentAdminPin}
                         onChange={(e) => setCurrentAdminPin(e.target.value)}
                         className={`w-full px-3.5 py-2.5 pr-10 rounded-lg text-xs font-medium focus:ring-2 focus:ring-sky-500 focus:outline-none ${
@@ -614,7 +627,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div className="relative">
                         <input
                           type={showNewPin ? 'text' : 'password'}
-                          placeholder="New Admin PIN"
+                          placeholder={t('new_admin_pin')}
                           value={newAdminPin}
                           onChange={(e) => setNewAdminPin(e.target.value)}
                           className={`w-full px-3.5 py-2.5 pr-10 rounded-lg text-xs font-medium focus:ring-2 focus:ring-sky-500 focus:outline-none ${
@@ -633,7 +646,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div className="relative">
                         <input
                           type={showVerifyPin ? 'text' : 'password'}
-                          placeholder="Verify New PIN"
+                          placeholder={t('verify_admin_pin')}
                           value={verifyAdminPin}
                           onChange={(e) => setVerifyAdminPin(e.target.value)}
                           className={`w-full px-3.5 py-2.5 pr-10 rounded-lg text-xs font-medium focus:ring-2 focus:ring-sky-500 focus:outline-none ${
@@ -662,10 +675,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div>
                       <h4 className="text-xs font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wider flex items-center space-x-1.5">
                         <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Start New Payroll Cycle / Reset Clock Data</span>
+                        <span>{t('reset_payroll_cycle')}</span>
                       </h4>
                       <p className="text-[11px] text-rose-900/80 dark:text-slate-400 mt-1 leading-relaxed font-medium">
-                        Clears past test punches and timecards so the system begins recording clean shift data from this exact moment forward. All 13 employee profiles (001-013) and PINs remain safe.
+                        {t('reset_payroll_desc')}
                       </p>
                     </div>
 
@@ -680,7 +693,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       ) : (
                         <RotateCcw className="w-3.5 h-3.5" />
                       )}
-                      <span>Reset & Start Cycle</span>
+                      <span>{t('reset_payroll_btn')}</span>
                     </button>
                   </div>
                 </div>

@@ -318,12 +318,12 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
               <tr>
                 {/* Circle column when in Edit Mode */}
                 {isEditMode && <th className="py-3.5 px-4 w-12 text-center"></th>}
-                <th className="py-3.5 px-6">Timestamp</th>
-                <th className="py-3.5 px-6">Employee</th>
-                <th className="py-3.5 px-6">Badge #</th>
-                <th className="py-3.5 px-6">Punch Type</th>
-                <th className="py-3.5 px-6">Details / Notes</th>
-                <th className="py-3.5 px-6 text-right">Actions</th>
+                <th className="py-3.5 px-6">{t('raw_timestamp')}</th>
+                <th className="py-3.5 px-6">{t('employee')}</th>
+                <th className="py-3.5 px-6">{t('badge_number')}</th>
+                <th className="py-3.5 px-6">{t('punch_type')}</th>
+                <th className="py-3.5 px-6">{t('notes')}</th>
+                <th className="py-3.5 px-6 text-right">{t('actions')}</th>
               </tr>
             </thead>
             <tbody className={`divide-y ${isDark ? 'divide-slate-700/60 text-slate-300' : 'divide-slate-200 text-slate-800'}`}>
