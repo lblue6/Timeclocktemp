@@ -161,7 +161,7 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
                 setBadgeNumber(e.target.value);
                 if (error) setError(null);
               }}
-              className="w-full px-3.5 py-2.5 bg-white border border-[#B0D5EC] rounded-md text-slate-900 text-base focus:outline-none focus:ring-2 focus:ring-[#00A3FF] focus:border-transparent transition-all font-bold"
+              className="w-full px-3.5 py-2.5 bg-white border border-[#B0D5EC] rounded-md text-slate-900 text-base focus:outline-none focus:ring-2 focus:ring-[#00A3FF] focus:border-transparent transition-all"
               disabled={isLoading}
               required
             />
