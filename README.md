@@ -49,6 +49,20 @@ A modern, production-ready, full-stack **Time Clock Kiosk & Temporary Workforce 
 
 ---
 
+### 6. Light Theme & Full Daily Roster View (`Light Mode`)
+> One-click instant switch between **Dark Mode** and **Light Mode** with high-contrast typography and zero-flicker theme transitions. Displays the full daily employee roster with automatic status badges (*Working*, *Late*, *Completed*, *Off*, *Vacation*).
+
+![Admin Portal Light Theme](docs/screenshots/admin-light-theme.png)
+
+---
+
+### 7. System Settings & Shift Configuration (`Settings`)
+> Centralized configuration modal organized into **General**, **Punch Rounding**, and **Security & Cycle** tabs. Allows administrators to switch between *Kiosk Mode* and *Admin Mode*, customize the *Company Name* dynamically across all terminals, configure weekday & Saturday shift grace windows, adjust timeouts/cooldowns, and update the Master Admin PIN.
+
+![System Settings Modal](docs/screenshots/admin-system-settings.png)
+
+---
+
 ## ✨ Key Features
 
 ### 🏢 Kiosk Mode (Touch Screen & Tablet Optimized)
