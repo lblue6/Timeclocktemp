@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { SettingsService } from '../services/settingsService';
+import { SSEService } from '../services/sseService';
 
 /**
  * Controller handling global system settings.
@@ -30,6 +31,8 @@ export class SettingsController {
         shiftEndTime,
         signOutEarlyGraceMinutes,
         signOutLateGraceMinutes,
+        saturdayShiftStartTime,
+        saturdayShiftEndTime,
       } = req.body;
 
       SettingsService.updateSettings({
@@ -46,9 +49,12 @@ export class SettingsController {
         shiftEndTime,
         signOutEarlyGraceMinutes: signOutEarlyGraceMinutes !== undefined ? parseInt(signOutEarlyGraceMinutes, 10) : undefined,
         signOutLateGraceMinutes: signOutLateGraceMinutes !== undefined ? parseInt(signOutLateGraceMinutes, 10) : undefined,
+        saturdayShiftStartTime,
+        saturdayShiftEndTime,
       });
 
       const updated = SettingsService.getSettings();
+      SSEService.broadcast('SETTINGS_UPDATED', updated);
       res.json({ success: true, data: updated, message: 'Settings updated successfully.' });
     } catch (error) {
       next(error);

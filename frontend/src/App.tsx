@@ -4,6 +4,7 @@ import { PunchSuccessModal } from './components/kiosk/PunchSuccessModal';
 import { ChangePinModal } from './components/kiosk/ChangePinModal';
 import { AdminLoginModal } from './components/admin/AdminLoginModal';
 import { AdminDashboard } from './components/admin/AdminDashboard';
+import { AdminSplashScreen } from './components/admin/AdminSplashScreen';
 import { DevicePairingScreen } from './components/common/DevicePairingScreen';
 import { DeviceAccessRestrictedScreen } from './components/common/DeviceAccessRestrictedScreen';
 import { ToastContainer, ToastMessage } from './components/common/Toast';
@@ -14,6 +15,7 @@ import { Loader2 } from 'lucide-react';
 export const App: React.FC = () => {
   // Navigation View: 'kiosk' | 'admin' (defaults to 'admin' mode as requested)
   const [currentView, setCurrentView] = useState<'kiosk' | 'admin'>('admin');
+  const [showAdminSplash, setShowAdminSplash] = useState<boolean>(false);
 
   // Device Security State
   const [isDeviceChecking, setIsDeviceChecking] = useState<boolean>(true);
@@ -63,6 +65,18 @@ export const App: React.FC = () => {
     }
   };
 
+  // Refresh settings helper to keep companyName and config synchronized
+  const refreshSettings = async () => {
+    try {
+      const res = await api.getSettings();
+      if (res.data) {
+        setSettings(res.data);
+      }
+    } catch {
+      // Ignore transient errors
+    }
+  };
+
   // Initial load: Verify device and fetch initial system settings
   useEffect(() => {
     const initialize = async () => {
@@ -82,6 +96,7 @@ export const App: React.FC = () => {
             setCurrentView('kiosk');
           } else {
             setCurrentView('admin');
+            setShowAdminSplash(true);
           }
         }
       } catch {
@@ -90,6 +105,36 @@ export const App: React.FC = () => {
     };
 
     initialize();
+
+    // Listen for live settings updates (e.g. companyName change) across tabs & devices
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel('timeclock_sync');
+      channel.onmessage = (event) => {
+        if (event.data?.type === 'SETTINGS_UPDATED' && event.data?.settings) {
+          setSettings(event.data.settings);
+        } else {
+          refreshSettings();
+        }
+      };
+    } catch {
+      // Ignore if BroadcastChannel is unsupported
+    }
+
+    let eventSource: EventSource | null = null;
+    try {
+      eventSource = new EventSource('/api/events');
+      eventSource.addEventListener('SETTINGS_UPDATED', () => {
+        refreshSettings();
+      });
+    } catch {
+      // Ignore SSE errors
+    }
+
+    return () => {
+      channel?.close();
+      eventSource?.close();
+    };
   }, []);
 
   if (isDeviceChecking) {
@@ -129,6 +174,14 @@ export const App: React.FC = () => {
     <div className="min-h-screen bg-[#2A2E35] selection:bg-[#00A3FF] selection:text-white">
       {/* Toast Notification Container */}
       <ToastContainer toasts={toasts} onDismiss={removeToast} />
+
+      {/* Admin Portal Splash Screen (2 seconds) */}
+      {showAdminSplash && (
+        <AdminSplashScreen
+          durationMs={2000}
+          onComplete={() => setShowAdminSplash(false)}
+        />
+      )}
 
       {/* Main View Router */}
       {currentView === 'kiosk' ? (
@@ -178,6 +231,7 @@ export const App: React.FC = () => {
         <AdminLoginModal
           onSuccess={() => {
             setIsAdminLoginOpen(false);
+            setShowAdminSplash(true);
             setCurrentView('admin');
             addToast('Welcome to Admin Portal.', 'success');
           }}

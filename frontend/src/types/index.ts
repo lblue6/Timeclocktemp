@@ -52,11 +52,14 @@ export interface UpdatePunchInput {
   notes?: string;
 }
 
+export type ShiftStatus = 'IN_PROGRESS' | 'LATE' | 'COMPLETED' | 'OFF' | 'VACATION';
+
 export interface UpdateTimecardShiftInput {
   employeeId: number;
   date: string;
   clockInTime?: string;
   clockOutTime?: string;
+  status?: ShiftStatus;
   notes?: string;
 }
 
@@ -70,7 +73,7 @@ export interface TimecardShift {
   clockOutTime?: string;
   hoursWorked: number;
   formattedDuration: string;
-  status: 'COMPLETED' | 'IN_PROGRESS';
+  status: ShiftStatus;
   notes?: string;
 }
 
@@ -111,6 +114,8 @@ export interface SystemSettings {
   shiftEndTime: string;
   signOutEarlyGraceMinutes: number;
   signOutLateGraceMinutes: number;
+  saturdayShiftStartTime?: string;
+  saturdayShiftEndTime?: string;
 }
 
 export type SupportedLanguage = 'en' | 'es' | 'fr';

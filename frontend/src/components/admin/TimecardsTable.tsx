@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { TimecardShift, Employee } from '../../types';
+import { TimecardShift, Employee, ShiftStatus } from '../../types';
 import { useLanguage } from '../../context/LanguageContext';
 import { api } from '../../services/api';
 import {
@@ -44,13 +44,43 @@ function combineDateAndTime(dateStr: string, timeStr: string): string {
 }
 
 /**
+ * Evaluates whether a HH:mm time input is strictly after the Late threshold:
+ * - Saturday: after 05:05 AM (5:00 AM start + 5m grace)
+ * - Monday–Friday: after 06:05 AM (6:00 AM start + 5m grace)
+ */
+function isTimeInputLate(timeStr: string, dateStr?: string): boolean {
+  if (!timeStr) return false;
+  const [h, m] = timeStr.split(':').map(Number);
+  if (isNaN(h) || isNaN(m)) return false;
+
+  let isSaturday = false;
+  if (dateStr) {
+    const parts = dateStr.split('T')[0].split('-');
+    if (parts.length === 3) {
+      const d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10), 12, 0, 0);
+      isSaturday = d.getDay() === 6;
+    }
+  }
+
+  const startHour = isSaturday ? 5 : 6;
+  return h * 60 + m > startHour * 60 + 5;
+}
+
+/**
  * Helper to calculate worked hours live (with 30m lunch deduction for 6h+ shifts).
  */
 function calculateLiveHours(
   inTimeStr: string,
   outTimeStr: string,
-  isInProgress: boolean
+  isInProgress: boolean,
+  status: ShiftStatus
 ): { hoursDecimal: number; formatted: string } {
+  if (status === 'OFF') {
+    return { hoursDecimal: 0, formatted: 'Off' };
+  }
+  if (status === 'VACATION') {
+    return { hoursDecimal: 0, formatted: 'Vacation' };
+  }
   if (isInProgress || !outTimeStr || !inTimeStr) {
     return { hoursDecimal: 0, formatted: 'In Progress' };
   }
@@ -98,6 +128,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
   const [editClockIn, setEditClockIn] = useState<string>('');
   const [editClockOut, setEditClockOut] = useState<string>('');
   const [editIsInProgress, setEditIsInProgress] = useState<boolean>(false);
+  const [editStatus, setEditStatus] = useState<ShiftStatus>('IN_PROGRESS');
   const [editNotes, setEditNotes] = useState<string>('');
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
@@ -123,27 +154,62 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
     setSelectedDate(formatLocalDate());
   };
 
-  // Filter shifts based on active mode
-  const filteredShifts = shifts.filter((s) => {
-    if (selectedEmployeeId && s.employeeId !== parseInt(selectedEmployeeId, 10)) {
-      return false;
+  // Build shift list: in Daily View, ensure every active employee is present so
+  // employees without Sign In / Sign Out show as "Off" and can have their status edited at any moment.
+  const filteredShifts: TimecardShift[] = React.useMemo(() => {
+    if (viewMode === 'daily') {
+      const activeEmployees = employees
+        .filter((emp) => emp.isActive)
+        .filter((emp) => !selectedEmployeeId || emp.id === parseInt(selectedEmployeeId, 10))
+        .sort((a, b) => a.badgeNumber.localeCompare(b.badgeNumber));
+
+      if (activeEmployees.length > 0) {
+        return activeEmployees.map((emp) => {
+          const existing = shifts.find((s) => s.employeeId === emp.id && s.date === selectedDate);
+          if (existing) {
+            return existing;
+          }
+          return {
+            id: `shift-${emp.id}_${selectedDate}`,
+            employeeId: emp.id,
+            employeeName: `${emp.firstName} ${emp.lastName}`,
+            badgeNumber: emp.badgeNumber,
+            date: selectedDate,
+            clockInTime: '',
+            clockOutTime: undefined,
+            hoursWorked: 0,
+            formattedDuration: 'Off',
+            status: 'OFF' as ShiftStatus,
+            notes: 'Off',
+          };
+        });
+      }
     }
 
-    if (viewMode === 'daily') {
-      return s.date === selectedDate;
-    } else {
-      if (startDate && s.date < startDate) return false;
-      if (endDate && s.date > endDate) return false;
-      return true;
-    }
-  });
+    return shifts.filter((s) => {
+      if (selectedEmployeeId && s.employeeId !== parseInt(selectedEmployeeId, 10)) {
+        return false;
+      }
+      if (viewMode === 'daily') {
+        return s.date === selectedDate;
+      } else {
+        if (startDate && s.date < startDate) return false;
+        if (endDate && s.date > endDate) return false;
+        return true;
+      }
+    });
+  }, [shifts, employees, viewMode, selectedDate, startDate, endDate, selectedEmployeeId]);
 
   const filteredTotalHours = filteredShifts
     .reduce((acc, s) => acc + s.hoursWorked, 0)
     .toFixed(2);
 
-  const filteredCompleted = filteredShifts.filter((s) => s.status === 'COMPLETED').length;
-  const filteredInProgress = filteredShifts.filter((s) => s.status === 'IN_PROGRESS').length;
+  const filteredCompleted = filteredShifts.filter(
+    (s) => s.status === 'COMPLETED' || (s.status === 'LATE' && Boolean(s.clockOutTime))
+  ).length;
+  const filteredInProgress = filteredShifts.filter(
+    (s) => s.status === 'IN_PROGRESS' || (s.status === 'LATE' && !s.clockOutTime)
+  ).length;
 
   const handleExportCsv = () => {
     let url: string;
@@ -475,7 +541,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                         minute: '2-digit',
                         hour12: true,
                       })
-                    : 'N/A';
+                    : '--';
 
                   const outFormatted = shift.clockOutTime
                     ? new Date(shift.clockOutTime).toLocaleTimeString('en-US', {
@@ -483,13 +549,21 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                         minute: '2-digit',
                         hour12: true,
                       })
+                    : shift.status === 'OFF' || shift.status === 'VACATION'
+                    ? '--'
                     : 'Working (In Progress)';
 
-                  const isComplete = shift.status === 'COMPLETED';
+                  const hasCompletedHours =
+                    shift.status !== 'OFF' &&
+                    shift.status !== 'VACATION' &&
+                    (shift.status === 'COMPLETED' || Boolean(shift.clockOutTime)) &&
+                    shift.hoursWorked > 0;
+
+                  const isOffOrVacationEditing = editStatus === 'OFF' || editStatus === 'VACATION';
 
                   // Live duration preview if row is currently being edited
                   const liveCalculation = isRowEditing
-                    ? calculateLiveHours(editClockIn, editClockOut, editIsInProgress)
+                    ? calculateLiveHours(editClockIn, editClockOut, editIsInProgress, editStatus)
                     : null;
 
                   return (
@@ -515,9 +589,13 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                                 setEditingShiftId(null);
                               } else {
                                 setEditingShiftId(shift.id);
-                                setEditClockIn(formatToTimeInput(shift.clockInTime));
+                                setEditStatus(shift.status);
+                                setEditClockIn(shift.clockInTime ? formatToTimeInput(shift.clockInTime) : '');
                                 if (shift.clockOutTime) {
                                   setEditClockOut(formatToTimeInput(shift.clockOutTime));
+                                  setEditIsInProgress(false);
+                                } else if (shift.status === 'OFF' || shift.status === 'VACATION') {
+                                  setEditClockOut('');
                                   setEditIsInProgress(false);
                                 } else {
                                   setEditClockOut('');
@@ -573,17 +651,47 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                           <input
                             type="time"
                             value={editClockIn}
-                            onChange={(e) => setEditClockIn(e.target.value)}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setEditClockIn(val);
+                              if (val) {
+                                if (isTimeInputLate(val, shift.date)) {
+                                  setEditStatus('LATE');
+                                } else if (
+                                  editStatus === 'OFF' ||
+                                  editStatus === 'VACATION' ||
+                                  editStatus === 'LATE'
+                                ) {
+                                  setEditStatus(editIsInProgress || !editClockOut ? 'IN_PROGRESS' : 'COMPLETED');
+                                }
+                              }
+                            }}
                             className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold focus:outline-none focus:ring-2 focus:ring-sky-500 ${
-                              isDark
+                              isOffOrVacationEditing
+                                ? 'opacity-50 bg-slate-200 dark:bg-slate-800'
+                                : isDark
                                 ? 'bg-slate-700 border-slate-600 text-white'
                                 : 'bg-white border-slate-300 text-slate-900 shadow-2xs'
                             }`}
                           />
-                        ) : (
-                          <span className="inline-flex items-center space-x-1.5 text-emerald-700 dark:text-emerald-400 font-bold">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                        ) : shift.clockInTime ? (
+                          <span
+                            className={`inline-flex items-center space-x-1.5 font-bold ${
+                              shift.status === 'LATE'
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-emerald-700 dark:text-emerald-400'
+                            }`}
+                          >
+                            <span
+                              className={`w-2 h-2 rounded-full ${
+                                shift.status === 'LATE' ? 'bg-rose-500' : 'bg-emerald-500'
+                              }`}
+                            />
                             <span>{inFormatted}</span>
+                          </span>
+                        ) : (
+                          <span className={`text-xs font-semibold ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+                            --
                           </span>
                         )}
                       </td>
@@ -594,11 +702,22 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                           <div className="space-y-1.5">
                             <input
                               type="time"
-                              disabled={editIsInProgress}
+                              disabled={editIsInProgress || isOffOrVacationEditing}
                               value={editClockOut}
-                              onChange={(e) => setEditClockOut(e.target.value)}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setEditClockOut(val);
+                                if (val) {
+                                  // Keep LATE status if employee arrived late (> 6:05 AM Mon-Fri or > 5:05 AM Sat)
+                                  if (isTimeInputLate(editClockIn, shift.date) || editStatus === 'LATE') {
+                                    setEditStatus('LATE');
+                                  } else {
+                                    setEditStatus('COMPLETED');
+                                  }
+                                }
+                              }}
                               className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold focus:outline-none focus:ring-2 focus:ring-sky-500 ${
-                                editIsInProgress
+                                editIsInProgress || isOffOrVacationEditing
                                   ? 'opacity-40 cursor-not-allowed bg-slate-200 dark:bg-slate-800'
                                   : isDark
                                   ? 'bg-slate-700 border-slate-600 text-white'
@@ -608,10 +727,25 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                             <label className="flex items-center space-x-1.5 text-xs cursor-pointer select-none">
                               <input
                                 type="checkbox"
+                                disabled={isOffOrVacationEditing}
                                 checked={editIsInProgress}
                                 onChange={(e) => {
-                                  setEditIsInProgress(e.target.checked);
-                                  if (e.target.checked) setEditClockOut('');
+                                  const checked = e.target.checked;
+                                  setEditIsInProgress(checked);
+                                  if (checked) {
+                                    setEditClockOut('');
+                                    if (isTimeInputLate(editClockIn, shift.date) || editStatus === 'LATE') {
+                                      setEditStatus('LATE');
+                                    } else {
+                                      setEditStatus('IN_PROGRESS');
+                                    }
+                                  } else if (editClockOut) {
+                                    if (isTimeInputLate(editClockIn, shift.date) || editStatus === 'LATE') {
+                                      setEditStatus('LATE');
+                                    } else {
+                                      setEditStatus('COMPLETED');
+                                    }
+                                  }
                                 }}
                                 className="rounded text-sky-600 focus:ring-sky-500"
                               />
@@ -622,6 +756,10 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                           <span className="inline-flex items-center space-x-1.5">
                             <span className="w-2 h-2 rounded-full bg-slate-500" />
                             <span className={isDark ? 'text-slate-300' : 'text-slate-700 font-semibold'}>{outFormatted}</span>
+                          </span>
+                        ) : shift.status === 'OFF' || shift.status === 'VACATION' || !shift.clockInTime ? (
+                          <span className={`text-xs font-semibold ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+                            --
                           </span>
                         ) : (
                           <span className="inline-flex items-center space-x-1.5 text-amber-600 dark:text-amber-400 font-bold">
@@ -634,7 +772,11 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                       {/* Hours Worked */}
                       <td className="py-4 px-6">
                         {isRowEditing && liveCalculation ? (
-                          !editIsInProgress && liveCalculation.hoursDecimal > 0 ? (
+                          isOffOrVacationEditing ? (
+                            <span className={`text-xs font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                              0.00 hrs ({liveCalculation.formatted})
+                            </span>
+                          ) : !editIsInProgress && liveCalculation.hoursDecimal > 0 ? (
                             <div className="flex items-center space-x-2">
                               <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-sky-600 text-white border border-sky-500 shadow-xs">
                                 {liveCalculation.hoursDecimal.toFixed(2)} hrs
@@ -646,7 +788,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                           ) : (
                             <span className="text-xs text-amber-600 dark:text-amber-400 font-bold">In Progress</span>
                           )
-                        ) : isComplete ? (
+                        ) : hasCompletedHours ? (
                           <div className="flex items-center space-x-2">
                             <span
                               className={`px-2.5 py-1 rounded-md text-xs font-bold border shadow-2xs ${
@@ -661,6 +803,10 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                               ({shift.formattedDuration})
                             </span>
                           </div>
+                        ) : shift.status === 'OFF' || shift.status === 'VACATION' ? (
+                          <span className={`text-xs font-semibold ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+                            0.00 hrs
+                          </span>
                         ) : (
                           <span className="text-xs text-amber-600 dark:text-amber-400 font-bold">--</span>
                         )}
@@ -670,23 +816,54 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                       <td className="py-4 px-6 text-right">
                         {isRowEditing ? (
                           <div className="flex items-center justify-end space-x-2">
+                            {/* Status Dropdown Selector */}
+                            <select
+                              value={editStatus}
+                              onChange={(e) => {
+                                const nextStatus = e.target.value as ShiftStatus;
+                                setEditStatus(nextStatus);
+                                if (nextStatus === 'OFF' || nextStatus === 'VACATION') {
+                                  setEditClockIn('');
+                                  setEditClockOut('');
+                                  setEditIsInProgress(false);
+                                } else if (nextStatus === 'IN_PROGRESS') {
+                                  setEditIsInProgress(true);
+                                  setEditClockOut('');
+                                } else if (nextStatus === 'COMPLETED') {
+                                  setEditIsInProgress(false);
+                                }
+                              }}
+                              aria-label="Shift Status"
+                              className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-500 ${
+                                isDark
+                                  ? 'bg-slate-700 border-slate-600 text-white'
+                                  : 'bg-white border-slate-300 text-slate-900 shadow-2xs'
+                              }`}
+                            >
+                              <option value="IN_PROGRESS">{t('status_working')}</option>
+                              <option value="LATE">{t('status_late')}</option>
+                              <option value="COMPLETED">{t('status_completed')}</option>
+                              <option value="OFF">{t('status_off')}</option>
+                              <option value="VACATION">{t('status_vacation')}</option>
+                            </select>
+
                             <button
                               onClick={async () => {
-                                if (!editClockIn) {
-                                  onShowToast?.('Clock In time is required.', 'error');
-                                  return;
-                                }
-
                                 setIsSaving(true);
                                 try {
-                                  const inIso = combineDateAndTime(shift.date, editClockIn);
-                                  const outIso = editIsInProgress ? '' : combineDateAndTime(shift.date, editClockOut);
+                                  const isAbsent = editStatus === 'OFF' || editStatus === 'VACATION';
+                                  const inIso = isAbsent || !editClockIn ? '' : combineDateAndTime(shift.date, editClockIn);
+                                  const outIso =
+                                    isAbsent || editIsInProgress || !editClockOut
+                                      ? ''
+                                      : combineDateAndTime(shift.date, editClockOut);
 
                                   await api.updateTimecardShift({
                                     employeeId: shift.employeeId,
                                     date: shift.date,
                                     clockInTime: inIso,
                                     clockOutTime: outIso,
+                                    status: editStatus,
                                     notes: editNotes.trim() || undefined,
                                   });
 
@@ -722,13 +899,25 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                               <X className="w-4 h-4" />
                             </button>
                           </div>
-                        ) : isComplete ? (
+                        ) : shift.status === 'COMPLETED' ? (
                           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-2xs">
-                            Completed
+                            {t('status_completed')}
+                          </span>
+                        ) : shift.status === 'LATE' ? (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 shadow-2xs">
+                            {t('status_late')}
+                          </span>
+                        ) : shift.status === 'VACATION' ? (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-800 shadow-2xs">
+                            {t('status_vacation')}
+                          </span>
+                        ) : shift.status === 'OFF' ? (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-700/80 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-600 shadow-2xs">
+                            {t('status_off')}
                           </span>
                         ) : (
                           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shadow-2xs">
-                            Working
+                            {t('status_working')}
                           </span>
                         )}
                       </td>

@@ -69,6 +69,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [signOutEarlyGrace, setSignOutEarlyGrace] = useState(currentSettings?.signOutEarlyGraceMinutes ?? 5);
   const [signOutLateGrace, setSignOutLateGrace] = useState(currentSettings?.signOutLateGraceMinutes ?? 10);
 
+  const [saturdayShiftStartTime, setSaturdayShiftStartTime] = useState(
+    currentSettings?.saturdayShiftStartTime || '05:00'
+  );
+  const [saturdayShiftEndTime, setSaturdayShiftEndTime] = useState(
+    currentSettings?.saturdayShiftEndTime || '12:00'
+  );
+
   // Admin PIN change fields
   const [currentAdminPin, setCurrentAdminPin] = useState('');
   const [newAdminPin, setNewAdminPin] = useState('');
@@ -102,6 +109,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         shiftEndTime: shiftEndTime.trim(),
         signOutEarlyGraceMinutes: Number(signOutEarlyGrace),
         signOutLateGraceMinutes: Number(signOutLateGrace),
+        saturdayShiftStartTime: saturdayShiftStartTime.trim(),
+        saturdayShiftEndTime: saturdayShiftEndTime.trim(),
       });
 
       // 2. Update Admin PIN if filled
@@ -116,6 +125,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           throw new Error('Please enter Current Admin PIN to change it.');
         }
         await api.updateAdminPin(currentAdminPin, newAdminPin);
+      }
+
+      // Broadcast instant cross-tab sync event for companyName and settings
+      try {
+        const channel = new BroadcastChannel('timeclock_sync');
+        channel.postMessage({ type: 'SETTINGS_UPDATED', settings: res.data });
+        channel.close();
+      } catch {
+        // Ignore if unsupported
       }
 
       onSuccess('System settings updated successfully.', res.data);
@@ -149,6 +167,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const isDark = currentTheme === 'dark';
   const inRange = calculateGraceRange(shiftStartTime, signInEarlyGrace, signInLateGrace);
   const outRange = calculateGraceRange(shiftEndTime, signOutEarlyGrace, signOutLateGrace);
+  const satInRange = calculateGraceRange(saturdayShiftStartTime, signInEarlyGrace, signInLateGrace);
+  const satOutRange = calculateGraceRange(saturdayShiftEndTime, signOutEarlyGrace, signOutLateGrace);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
@@ -578,6 +598,75 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           : language === 'fr'
                           ? `Tout pointage entre ${outRange.start} et ${outRange.end} sera enregistré à ${outRange.target}.`
                           : `Any punch between ${outRange.start} and ${outRange.end} will be recorded as ${outRange.target}.`}
+                      </div>
+                    </div>
+
+                    {/* Saturday Schedule Card (5:00 AM - 12:00 PM) */}
+                    <div className={`p-4 rounded-xl border ${isDark ? 'bg-slate-800/80 border-slate-700' : 'bg-white border-slate-200 shadow-2xs'}`}>
+                      <div className="flex items-center space-x-1.5 mb-3">
+                        <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                        <span className="text-xs font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
+                          {language === 'es'
+                            ? 'Horario de Sábado (Entrada y Salida)'
+                            : language === 'fr'
+                            ? 'Horaire du Samedi (Arrivée et Départ)'
+                            : 'Saturday Shift Schedule (Clock In & Out)'}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                            {language === 'es'
+                              ? 'Entrada Sábado'
+                              : language === 'fr'
+                              ? 'Début Samedi'
+                              : 'Saturday Start Time'}
+                          </label>
+                          <input
+                            type="time"
+                            value={saturdayShiftStartTime}
+                            onChange={(e) => setSaturdayShiftStartTime(e.target.value)}
+                            className={`w-full px-2.5 py-2 rounded-lg border text-xs font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
+                              isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900 shadow-2xs'
+                            }`}
+                          />
+                        </div>
+
+                        <div>
+                          <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                            {language === 'es'
+                              ? 'Salida Sábado'
+                              : language === 'fr'
+                              ? 'Fin Samedi'
+                              : 'Saturday End Time'}
+                          </label>
+                          <input
+                            type="time"
+                            value={saturdayShiftEndTime}
+                            onChange={(e) => setSaturdayShiftEndTime(e.target.value)}
+                            className={`w-full px-2.5 py-2 rounded-lg border text-xs font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
+                              isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900 shadow-2xs'
+                            }`}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="mt-3 text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-900/50 p-2.5 rounded-lg font-semibold space-y-1">
+                        <div>
+                          {language === 'es'
+                            ? `Entrada Sábado: entre ${satInRange.start} y ${satInRange.end} → ${satInRange.target} (Late después de ${satInRange.end}).`
+                            : language === 'fr'
+                            ? `Arrivée Samedi : entre ${satInRange.start} et ${satInRange.end} → ${satInRange.target} (En retard après ${satInRange.end}).`
+                            : `Saturday Sign In: between ${satInRange.start} and ${satInRange.end} → ${satInRange.target} (Late after ${satInRange.end}).`}
+                        </div>
+                        <div>
+                          {language === 'es'
+                            ? `Salida Sábado: entre ${satOutRange.start} y ${satOutRange.end} → ${satOutRange.target}.`
+                            : language === 'fr'
+                            ? `Départ Samedi : entre ${satOutRange.start} et ${satOutRange.end} → ${satOutRange.target}.`
+                            : `Saturday Sign Out: between ${satOutRange.start} and ${satOutRange.end} → ${satOutRange.target}.`}
+                        </div>
                       </div>
                     </div>
                   </div>

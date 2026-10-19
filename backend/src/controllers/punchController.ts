@@ -192,7 +192,7 @@ export class PunchController {
 
   public static updateShift = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { employeeId, date, clockInTime, clockOutTime, notes } = req.body;
+      const { employeeId, date, clockInTime, clockOutTime, status, notes } = req.body;
       if (!employeeId || !date) {
         res.status(400).json({ success: false, message: 'Employee ID and date are required to update shift.' });
         return;
@@ -201,8 +201,9 @@ export class PunchController {
       const dto: UpdateShiftDTO = {
         employeeId: parseInt(employeeId, 10),
         date: String(date),
-        clockInTime: clockInTime || undefined,
+        clockInTime: clockInTime !== undefined ? clockInTime : undefined,
         clockOutTime: clockOutTime !== undefined ? clockOutTime : undefined,
+        status: status !== undefined ? status : undefined,
         notes: notes !== undefined ? notes : undefined,
       };
 

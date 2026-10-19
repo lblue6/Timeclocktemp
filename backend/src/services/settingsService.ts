@@ -34,6 +34,8 @@ export class SettingsService {
       shiftEndTime: map.shift_end_time || '16:30',
       signOutEarlyGraceMinutes: parseInt(map.sign_out_early_grace_minutes || '5', 10),
       signOutLateGraceMinutes: parseInt(map.sign_out_late_grace_minutes || '10', 10),
+      saturdayShiftStartTime: map.saturday_shift_start_time || '05:00',
+      saturdayShiftEndTime: map.saturday_shift_end_time || '12:00',
     };
   }
 
@@ -88,6 +90,12 @@ export class SettingsService {
     }
     if (settings.signOutLateGraceMinutes !== undefined) {
       updateStmt.run('sign_out_late_grace_minutes', String(Math.max(0, settings.signOutLateGraceMinutes)));
+    }
+    if (settings.saturdayShiftStartTime !== undefined) {
+      updateStmt.run('saturday_shift_start_time', settings.saturdayShiftStartTime.trim());
+    }
+    if (settings.saturdayShiftEndTime !== undefined) {
+      updateStmt.run('saturday_shift_end_time', settings.saturdayShiftEndTime.trim());
     }
   }
 

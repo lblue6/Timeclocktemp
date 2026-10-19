@@ -83,13 +83,28 @@ export function initializeDatabase(): void {
     );
   `);
 
-  // 5. Create performance indices
+  // 5. Create shift_overrides table for manual daily status overrides (WORKING, LATE, COMPLETED, OFF, VACATION)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS shift_overrides (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL,
+      shift_date TEXT NOT NULL,
+      status TEXT NOT NULL,
+      notes TEXT,
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(employee_id, shift_date),
+      FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+    );
+  `);
+
+  // 6. Create performance indices
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_employees_badge ON employees(badge_number);
     CREATE INDEX IF NOT EXISTS idx_employees_active ON employees(is_active);
     CREATE INDEX IF NOT EXISTS idx_punches_employee_id ON punches(employee_id);
     CREATE INDEX IF NOT EXISTS idx_punches_punched_at ON punches(punched_at);
     CREATE INDEX IF NOT EXISTS idx_devices_device_id ON authorized_devices(device_id);
+    CREATE INDEX IF NOT EXISTS idx_shift_overrides_emp_date ON shift_overrides(employee_id, shift_date);
   `);
 
   // Seed default settings
@@ -125,6 +140,8 @@ function seedDefaultSettings(): void {
     shift_end_time: '16:30',
     sign_out_early_grace_minutes: '5',
     sign_out_late_grace_minutes: '10',
+    saturday_shift_start_time: '05:00',
+    saturday_shift_end_time: '12:00',
   };
 
   for (const [key, value] of Object.entries(defaults)) {

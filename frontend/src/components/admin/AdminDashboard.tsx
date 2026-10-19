@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { flushSync } from 'react-dom';
 import { useLanguage } from '../../context/LanguageContext';
 import { Employee, Punch, TimecardShift, AuthorizedDevice, SystemSettings } from '../../types';
 import { api } from '../../services/api';
@@ -15,7 +16,6 @@ import {
   ArrowLeft,
   UserCheck,
   KeyRound,
-  ShieldCheck,
   CalendarDays,
   Tablet,
   Sun,
@@ -43,10 +43,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const isDark = adminTheme === 'dark';
 
+  // Keep root <html> element's 'dark' class in sync so all Tailwind dark: classes match isDark
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', isDark);
+    return () => {
+      document.documentElement.classList.remove('dark');
+    };
+  }, [isDark]);
+
+  /**
+   * Switches between Light and Dark theme atomically in a single paint frame
+   * while temporarily disabling CSS transitions to prevent any color flicker.
+   */
   const toggleTheme = () => {
     const next = isDark ? 'light' : 'dark';
-    setAdminTheme(next);
+    const root = document.documentElement;
+
+    root.classList.add('theme-switching');
+
+    flushSync(() => {
+      root.classList.toggle('dark', next === 'dark');
+      setAdminTheme(next);
+    });
     localStorage.setItem('admin_portal_theme', next);
+
+    // Force synchronous style/layout reflow before re-enabling hover transitions
+    void root.offsetHeight;
+
+    requestAnimationFrame(() => {
+      root.classList.remove('theme-switching');
+    });
   };
 
   // Active Navigation Tab: 'timecards' | 'employees' | 'punches' | 'devices'
@@ -146,6 +172,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       eventSource.addEventListener('PUNCH_DELETED', handleLiveEvent);
       eventSource.addEventListener('PUNCH_RESET', handleLiveEvent);
       eventSource.addEventListener('EMPLOYEE_UPDATED', handleLiveEvent);
+      eventSource.addEventListener('SETTINGS_UPDATED', handleLiveEvent);
 
       eventSource.onerror = () => {
         // EventSource will automatically attempt reconnection
@@ -225,43 +252,80 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const activeEmployees = employees.filter((e) => e.isActive).length;
 
   return (
-    <div className={`min-h-screen flex flex-col transition-colors ${isDark ? 'bg-slate-900 text-slate-100' : 'bg-[#F1F5F9] text-slate-900'}`}>
+    <div className={`min-h-screen flex flex-col ${isDark ? 'dark bg-slate-900 text-slate-100' : 'bg-[#F1F5F9] text-slate-900'}`}>
       {/* Top Navbar */}
-      <header className={`border-b sticky top-0 z-30 shadow-xs transition-colors ${isDark ? 'bg-slate-800/90 backdrop-blur-md border-slate-700' : 'bg-white border-slate-200/90'}`}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center space-x-4">
+      <header
+        className={`border-b sticky top-0 z-30 shadow-xs ${
+          isDark
+            ? 'bg-[#0B192C] border-slate-800'
+            : 'bg-white border-slate-200/90'
+        }`}
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+          {/* Left Section: Back to Terminal Button + Fixed App Branding ("Time Clock Temp") */}
+          <div className="flex items-center space-x-3 sm:space-x-4 min-w-0">
             {settings?.operatingMode !== 'admin' && (
               <>
                 <button
                   onClick={onBackToKiosk}
-                  className={`flex items-center space-x-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors border ${
+                  className={`flex items-center space-x-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors border shrink-0 ${
                     isDark
-                      ? 'bg-slate-700 hover:bg-slate-600 text-slate-200 border-slate-600'
+                      ? 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-700'
                       : 'bg-slate-50 hover:bg-sky-50 text-slate-700 hover:text-sky-700 border-slate-300 shadow-2xs'
                   }`}
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span>{t('back_to_terminal')}</span>
                 </button>
-                <div className={`h-6 w-px ${isDark ? 'bg-slate-700' : 'bg-slate-300'}`} />
+                <div className={`h-7 w-px shrink-0 ${isDark ? 'bg-slate-700' : 'bg-slate-300'}`} />
               </>
             )}
-            <div className="flex items-center space-x-2">
-              <ShieldCheck className="w-5 h-5 text-sky-500" />
-              <h1 className={`text-base sm:text-lg font-bold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                {settings?.companyName || t('company_name')}{' '}
-                <span className={isDark ? 'text-slate-400 font-normal text-sm' : 'text-slate-500 font-medium text-sm'}>| {t('admin_portal')}</span>
-              </h1>
+
+            {/* Official App Icon & Fixed Application Title */}
+            <div className="flex items-center space-x-2.5 min-w-0">
+              <img
+                src="/assets/timeclock-icon.png"
+                alt="Time Clock Temp Icon"
+                width={44}
+                height={44}
+                className="w-9 h-9 sm:w-11 sm:h-11 object-contain select-none shrink-0"
+              />
+              <span
+                className={`text-lg sm:text-2xl font-extrabold tracking-tight truncate ${
+                  isDark ? 'text-white' : 'text-slate-900'
+                }`}
+              >
+                Time Clock Temp
+              </span>
             </div>
           </div>
 
-          {/* Quick Theme Switcher & Settings */}
-          <div className="flex items-center space-x-2">
+          {/* Right Section: Dynamic Company Name | Admin Portal + Theme Switcher & Settings */}
+          <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
+            <div className="hidden md:flex items-center mr-2 lg:mr-4">
+              <h1
+                className={`text-sm lg:text-base font-bold tracking-tight ${
+                  isDark ? 'text-white' : 'text-slate-900'
+                }`}
+              >
+                {settings?.companyName || t('company_name')}{' '}
+                <span
+                  className={
+                    isDark
+                      ? 'text-slate-400 font-normal text-xs lg:text-sm'
+                      : 'text-slate-500 font-medium text-xs lg:text-sm'
+                  }
+                >
+                  | {t('admin_portal')}
+                </span>
+              </h1>
+            </div>
+
             <button
               onClick={toggleTheme}
               className={`p-2 rounded-lg transition-colors flex items-center space-x-1.5 text-xs font-semibold border ${
                 isDark
-                  ? 'text-amber-400 hover:bg-slate-700 border-slate-700'
+                  ? 'text-amber-400 bg-slate-800/60 hover:bg-slate-700 border-slate-700'
                   : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100 border-slate-300 bg-white shadow-2xs'
               }`}
               title={isDark ? t('switch_to_light') : t('switch_to_dark')}
@@ -271,9 +335,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <button
               onClick={() => setIsSettingsModalOpen(true)}
-              className={`p-2 rounded-lg transition-colors flex items-center space-x-1.5 text-xs font-semibold border ${
+              className={`px-3 py-2 rounded-lg transition-colors flex items-center space-x-1.5 text-xs font-semibold border ${
                 isDark
-                  ? 'text-slate-300 hover:bg-slate-700 border-slate-700'
+                  ? 'text-slate-200 bg-slate-800/60 hover:bg-slate-700 border-slate-700'
                   : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100 border-slate-300 bg-white shadow-2xs'
               }`}
               title="System Settings"

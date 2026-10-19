@@ -78,11 +78,14 @@ export interface UpdatePunchDTO {
   notes?: string;
 }
 
+export type ShiftStatus = 'IN_PROGRESS' | 'LATE' | 'COMPLETED' | 'OFF' | 'VACATION';
+
 export interface UpdateShiftDTO {
   employeeId: number;
   date: string;
   clockInTime?: string;
   clockOutTime?: string;
+  status?: ShiftStatus;
   notes?: string;
 }
 
@@ -107,7 +110,7 @@ export interface TimecardShift {
   clockOutTime?: string;
   hoursWorked: number;
   formattedDuration: string;
-  status: 'COMPLETED' | 'IN_PROGRESS';
+  status: ShiftStatus;
   notes?: string;
 }
 
@@ -133,12 +136,14 @@ export interface AuthorizedDevice {
 
 export interface PunchRoundingConfig {
   enablePunchRounding: boolean;
-  shiftStartTime: string; // e.g. "06:00"
+  shiftStartTime: string; // e.g. "06:00" (Mon-Fri)
   signInEarlyGraceMinutes: number; // e.g. 10
   signInLateGraceMinutes: number; // e.g. 5
-  shiftEndTime: string; // e.g. "16:30"
+  shiftEndTime: string; // e.g. "16:30" (Mon-Fri)
   signOutEarlyGraceMinutes: number; // e.g. 5
   signOutLateGraceMinutes: number; // e.g. 10
+  saturdayShiftStartTime?: string; // e.g. "05:00" (Saturday)
+  saturdayShiftEndTime?: string; // e.g. "12:00" (Saturday)
 }
 
 export interface SystemSettings {
@@ -159,4 +164,6 @@ export interface SystemSettings {
   shiftEndTime: string;
   signOutEarlyGraceMinutes: number;
   signOutLateGraceMinutes: number;
+  saturdayShiftStartTime: string;
+  saturdayShiftEndTime: string;
 }

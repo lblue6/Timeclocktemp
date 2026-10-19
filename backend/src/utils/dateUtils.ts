@@ -208,14 +208,33 @@ export interface PunchRoundingResult {
 }
 
 /**
+ * Determines whether the given Date, ISO timestamp, or 'YYYY-MM-DD' string falls on a Saturday
+ * in the specified business timezone.
+ */
+export function isSaturdayInZone(
+  dateInput: Date | string,
+  timeZone: string = DEFAULT_TIMEZONE
+): boolean {
+  if (typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateInput.trim())) {
+    const [y, m, d] = dateInput.trim().split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d, 12, 0, 0)).getUTCDay() === 6;
+  }
+
+  const parts = getZonedDateParts(dateInput, timeZone);
+  return new Date(Date.UTC(parts.year, parts.month - 1, parts.day, 12, 0, 0)).getUTCDay() === 6;
+}
+
+/**
  * Applies punch time rounding and grace window rules according to system configuration,
  * evaluated against the local business schedule in America/Chicago.
  *
- * Example:
- * - Shift Start: 06:00, Early Grace: 10m, Late Grace: 5m
- *   A punch between 05:50 and 06:05 snaps to 06:00:00.000 in Chicago time.
- * - Shift End: 16:30, Early Grace: 5m, Late Grace: 10m
- *   A punch between 16:25 and 16:40 snaps to 16:30:00.000 in Chicago time.
+ * Schedule Rules:
+ * - Monday to Friday:
+ *   - Shift Start: 06:00 (default), Early Grace: 10m, Late Grace: 5m -> 05:50 to 06:05 snaps to 06:00
+ *   - Shift End: 16:30 (default), Early Grace: 5m, Late Grace: 10m -> 16:25 to 16:40 snaps to 16:30
+ * - Saturday:
+ *   - Shift Start: 05:00 (default), Early Grace: 10m, Late Grace: 5m -> 04:50 to 05:05 snaps to 05:00
+ *   - Shift End: 12:00 (default), Early Grace: 5m, Late Grace: 10m -> 11:55 to 12:10 snaps to 12:00
  */
 export function applyPunchRounding(
   dateInput: Date | string,
@@ -236,17 +255,22 @@ export function applyPunchRounding(
   const year = parts.year;
   const month = parts.month;
   const day = parts.day;
+  const isSaturday = new Date(Date.UTC(year, month - 1, day, 12, 0, 0)).getUTCDay() === 6;
 
   let targetTimeString = '';
   let earlyGraceMinutes = 0;
   let lateGraceMinutes = 0;
 
   if (punchType === 'IN') {
-    targetTimeString = config.shiftStartTime || '06:00';
+    targetTimeString = isSaturday
+      ? config.saturdayShiftStartTime || '05:00'
+      : config.shiftStartTime || '06:00';
     earlyGraceMinutes = Math.max(0, config.signInEarlyGraceMinutes || 0);
     lateGraceMinutes = Math.max(0, config.signInLateGraceMinutes || 0);
   } else if (punchType === 'OUT') {
-    targetTimeString = config.shiftEndTime || '16:30';
+    targetTimeString = isSaturday
+      ? config.saturdayShiftEndTime || '12:00'
+      : config.shiftEndTime || '16:30';
     earlyGraceMinutes = Math.max(0, config.signOutEarlyGraceMinutes || 0);
     lateGraceMinutes = Math.max(0, config.signOutLateGraceMinutes || 0);
   } else {

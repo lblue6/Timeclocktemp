@@ -141,5 +141,10 @@
   "revoke": "Revocar",
   "no_devices": "No hay dispositivos autorizados.",
   "employee": "Empleado",
-  "delete": "Eliminar"
+  "delete": "Eliminar",
+  "status_working": "Working",
+  "status_late": "Late",
+  "status_completed": "Completed",
+  "status_off": "Off",
+  "status_vacation": "Vacation"
 }

@@ -13,6 +13,15 @@
   }
 }
 
+/* Disable transitions temporarily during theme toggle to prevent color flicker */
+.theme-switching,
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+  animation-duration: 0s !important;
+}
+
 /* Custom kiosk card styling matching provided designs */
 .kiosk-card {
   @apply bg-white rounded-lg shadow-2xl p-8 sm:p-10 w-full max-w-md mx-auto;

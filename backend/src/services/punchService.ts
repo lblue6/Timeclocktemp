@@ -8,11 +8,20 @@ import {
   TimecardShift,
   TimecardReportResult,
   PunchType,
+  ShiftStatus,
+  SystemSettings,
 } from '../types';
 import { EmployeeService } from './employeeService';
 import { SSEService } from './sseService';
 import { SettingsService } from './settingsService';
-import { formatLocalDate, getLocalDayRange, applyPunchRounding, DEFAULT_TIMEZONE } from '../utils/dateUtils';
+import {
+  formatLocalDate,
+  getLocalDayRange,
+  getZonedDateParts,
+  isSaturdayInZone,
+  applyPunchRounding,
+  DEFAULT_TIMEZONE,
+} from '../utils/dateUtils';
 
 /**
  * Service managing attendance punch records, automatic Sign In/Out transitions,
@@ -20,6 +29,36 @@ import { formatLocalDate, getLocalDayRange, applyPunchRounding, DEFAULT_TIMEZONE
  * and payroll timecard reports.
  */
 export class PunchService {
+  /**
+   * Evaluates whether a Clock In timestamp is considered "Late":
+   * - Monday–Friday: strictly after shiftStartTime (06:00) + signInLateGraceMinutes (5m) = 06:05 AM
+   * - Saturday: strictly after saturdayShiftStartTime (05:00) + signInLateGraceMinutes (5m) = 05:05 AM
+   */
+  public static isPunchLate(
+    clockInIso: string,
+    settings?: Pick<SystemSettings, 'shiftStartTime' | 'saturdayShiftStartTime' | 'signInLateGraceMinutes'>
+  ): boolean {
+    if (!clockInIso) return false;
+    const d = new Date(clockInIso);
+    if (isNaN(d.getTime())) return false;
+
+    const parts = getZonedDateParts(d, DEFAULT_TIMEZONE);
+    const isSaturday = isSaturdayInZone(d, DEFAULT_TIMEZONE);
+
+    const startStr = isSaturday
+      ? settings?.saturdayShiftStartTime || '05:00'
+      : settings?.shiftStartTime || '06:00';
+    const [startHStr, startMStr] = startStr.split(':');
+    const startH = parseInt(startHStr, 10) || (isSaturday ? 5 : 6);
+    const startM = parseInt(startMStr, 10) || 0;
+    const graceMins = settings?.signInLateGraceMinutes !== undefined ? settings.signInLateGraceMinutes : 5;
+
+    const cutoffSeconds = (startH * 60 + startM + graceMins) * 60;
+    const punchSeconds = parts.hour * 3600 + parts.minute * 60 + parts.second;
+
+    return punchSeconds > cutoffSeconds;
+  }
+
   /**
    * Calculates net paid/worked hours from raw duration milliseconds.
    * For standard full-day shifts (>= 6 hours elapsed, e.g. 6:00 AM to 4:30 PM = 10.5 hrs),
@@ -238,6 +277,12 @@ export class PunchService {
       notes || null
     );
 
+    // Clear any manual override for today when a live kiosk punch occurs so automatic rules apply cleanly
+    db.prepare(`
+      DELETE FROM shift_overrides
+      WHERE employee_id = ? AND shift_date = ?
+    `).run(employee.id, todayDateStr);
+
     // 11. Format return display time in business timezone
     const dateObj = new Date(effectiveIso);
     const formattedTime = dateObj.toLocaleTimeString('en-US', {
@@ -374,7 +419,8 @@ export class PunchService {
 
   /**
    * Consolidates and pairs Sign In / Sign Out punches into clean daily shift records per employee,
-   * completely preventing duplicate rows for the same employee on the same day.
+   * incorporating manual status overrides (Working, Late, Completed, Off, Vacation) and automatic
+   * Late (> 6:05 AM) and Off detection.
    */
   public static getTimecards(filters: {
     employeeId?: number;
@@ -382,6 +428,8 @@ export class PunchService {
     startDate?: string;
     endDate?: string;
   }): TimecardReportResult {
+    const settings = SettingsService.getSettings();
+
     let query = `
       SELECT p.id, p.employee_id, p.badge_number, p.punch_type, p.punched_at, p.notes,
              (e.first_name || ' ' || e.last_name) AS employee_name
@@ -418,8 +466,49 @@ export class PunchService {
 
     const rows = db.prepare(query).all(...params) as any[];
 
-    // Group punches by composite key: `${employee_id}_${date}` in local calendar timezone
-    const dailyEmpMap = new Map<string, { employeeId: number; employeeName: string; badgeNumber: string; date: string; punches: any[] }>();
+    // Also query shift_overrides matching the filter criteria
+    let overrideQuery = `
+      SELECT so.employee_id, so.shift_date, so.status, so.notes,
+             e.badge_number, (e.first_name || ' ' || e.last_name) AS employee_name
+      FROM shift_overrides so
+      JOIN employees e ON so.employee_id = e.id
+      WHERE 1=1
+    `;
+    const overrideParams: any[] = [];
+
+    if (filters.employeeId) {
+      overrideQuery += ' AND so.employee_id = ?';
+      overrideParams.push(filters.employeeId);
+    }
+    if (filters.date) {
+      overrideQuery += ' AND so.shift_date = ?';
+      overrideParams.push(filters.date);
+    } else {
+      if (filters.startDate) {
+        overrideQuery += ' AND so.shift_date >= ?';
+        overrideParams.push(filters.startDate);
+      }
+      if (filters.endDate) {
+        overrideQuery += ' AND so.shift_date <= ?';
+        overrideParams.push(filters.endDate);
+      }
+    }
+
+    const overrideRows = db.prepare(overrideQuery).all(...overrideParams) as any[];
+
+    // Group punches & overrides by composite key: `${employee_id}_${date}` in local calendar timezone
+    const dailyEmpMap = new Map<
+      string,
+      {
+        employeeId: number;
+        employeeName: string;
+        badgeNumber: string;
+        date: string;
+        punches: any[];
+        overrideStatus?: ShiftStatus;
+        overrideNotes?: string;
+      }
+    >();
 
     for (const row of rows) {
       const dateStr = formatLocalDate(row.punched_at);
@@ -435,6 +524,70 @@ export class PunchService {
         });
       }
       dailyEmpMap.get(key)!.punches.push(row);
+    }
+
+    for (const ov of overrideRows) {
+      const key = `${ov.employee_id}_${ov.shift_date}`;
+      if (!dailyEmpMap.has(key)) {
+        dailyEmpMap.set(key, {
+          employeeId: ov.employee_id,
+          employeeName: ov.employee_name,
+          badgeNumber: ov.badge_number,
+          date: ov.shift_date,
+          punches: [],
+          overrideStatus: ov.status as ShiftStatus,
+          overrideNotes: ov.notes,
+        });
+      } else {
+        const entry = dailyEmpMap.get(key)!;
+        entry.overrideStatus = ov.status as ShiftStatus;
+        if (ov.notes) {
+          entry.overrideNotes = ov.notes;
+        }
+      }
+    }
+
+    // Ensure all active employees appear on single-day queries or today's roster so absent employees show as OFF
+    const targetSingleDate =
+      filters.date ||
+      (filters.startDate && filters.endDate && filters.startDate === filters.endDate ? filters.startDate : undefined);
+    const todayDateStr = formatLocalDate(new Date());
+    const datesToPopulateRoster = new Set<string>();
+
+    if (targetSingleDate) {
+      datesToPopulateRoster.add(targetSingleDate);
+    } else if (!filters.startDate && !filters.endDate) {
+      datesToPopulateRoster.add(todayDateStr);
+    }
+
+    if (datesToPopulateRoster.size > 0) {
+      let empQuery = `
+        SELECT id, badge_number, (first_name || ' ' || last_name) AS employee_name
+        FROM employees
+        WHERE is_active = 1
+      `;
+      const empParams: any[] = [];
+      if (filters.employeeId) {
+        empQuery += ' AND id = ?';
+        empParams.push(filters.employeeId);
+      }
+      empQuery += ' ORDER BY badge_number ASC';
+      const activeEmployees = db.prepare(empQuery).all(...empParams) as any[];
+
+      for (const dStr of datesToPopulateRoster) {
+        for (const emp of activeEmployees) {
+          const key = `${emp.id}_${dStr}`;
+          if (!dailyEmpMap.has(key)) {
+            dailyEmpMap.set(key, {
+              employeeId: emp.id,
+              employeeName: emp.employee_name,
+              badgeNumber: emp.badge_number,
+              date: dStr,
+              punches: [],
+            });
+          }
+        }
+      }
     }
 
     const shifts: TimecardShift[] = [];
@@ -471,15 +624,62 @@ export class PunchService {
       // Calculate consolidated net hours worked for this employee on this date
       const { hoursDecimal, formattedDuration } = PunchService.calculateWorkedHours(dayDurationMs);
 
+      const hasPunches = firstInTime !== null || lastOutTime !== null;
       const isCompleted = !isCurrentlyIn && lastOutTime !== null;
-      const status: 'COMPLETED' | 'IN_PROGRESS' = isCompleted ? 'COMPLETED' : 'IN_PROGRESS';
+      const isLate = firstInTime ? PunchService.isPunchLate(firstInTime, settings) : false;
 
-      if (isCompleted) {
+      // Determine final ShiftStatus:
+      // 1. Respect manual admin override if set
+      // 2. If no Sign In and no Sign Out -> 'OFF'
+      // 3. If Sign In was after 6:05 AM -> 'LATE' (remains 'LATE' even after Sign Out)
+      // 4. If Sign Out completed -> 'COMPLETED'
+      // 5. Otherwise actively working -> 'IN_PROGRESS'
+      let status: ShiftStatus;
+      if (group.overrideStatus) {
+        status = group.overrideStatus;
+      } else if (!hasPunches) {
+        status = 'OFF';
+      } else if (isLate) {
+        status = 'LATE';
+      } else if (isCompleted) {
+        status = 'COMPLETED';
+      } else {
+        status = 'IN_PROGRESS';
+      }
+
+      const hasCompletedHours =
+        status !== 'OFF' && status !== 'VACATION' && (isCompleted || status === 'COMPLETED') && dayDurationMs > 0;
+
+      if (status === 'OFF' || status === 'VACATION') {
+        // Off or Vacation: 0 hours worked, not counted as active/completed shift
+      } else if (isCompleted || status === 'COMPLETED') {
         completedCount++;
         totalHours += hoursDecimal;
       } else {
         inProgressCount++;
       }
+
+      let displayDuration = '--';
+      if (status === 'VACATION') {
+        displayDuration = 'Vacation';
+      } else if (status === 'OFF') {
+        displayDuration = 'Off';
+      } else if (hasCompletedHours) {
+        displayDuration = formattedDuration;
+      } else if (status === 'COMPLETED') {
+        displayDuration = '0h 00m';
+      } else {
+        displayDuration = 'In Progress';
+      }
+
+      const defaultNotes =
+        status === 'VACATION'
+          ? 'Vacation'
+          : status === 'OFF'
+          ? 'Off'
+          : isCompleted
+          ? `Sign Out (${hoursDecimal} hrs)`
+          : 'Sign In';
 
       shifts.push({
         id: `shift-${key}`,
@@ -487,12 +687,12 @@ export class PunchService {
         employeeName: group.employeeName,
         badgeNumber: group.badgeNumber,
         date: group.date,
-        clockInTime: firstInTime || '',
-        clockOutTime: lastOutTime || undefined,
-        hoursWorked: isCompleted ? hoursDecimal : 0,
-        formattedDuration: isCompleted ? formattedDuration : 'In Progress',
+        clockInTime: status === 'OFF' || status === 'VACATION' ? '' : firstInTime || '',
+        clockOutTime: status === 'OFF' || status === 'VACATION' ? undefined : lastOutTime || undefined,
+        hoursWorked: hasCompletedHours ? hoursDecimal : 0,
+        formattedDuration: displayDuration,
         status,
-        notes: isCompleted ? `Sign Out (${hoursDecimal} hrs)` : 'Sign In',
+        notes: group.overrideNotes || defaultNotes,
       });
     }
 
@@ -516,6 +716,14 @@ export class PunchService {
    */
   public static exportTimecardsCsv(filters: { date?: string; startDate?: string; endDate?: string }): string {
     const report = PunchService.getTimecards(filters);
+
+    const statusLabels: Record<ShiftStatus, string> = {
+      IN_PROGRESS: 'Working',
+      LATE: 'Late',
+      COMPLETED: 'Completed',
+      OFF: 'Off',
+      VACATION: 'Vacation',
+    };
 
     const headers = [
       'Employee Name',
@@ -544,6 +752,8 @@ export class PunchService {
             minute: '2-digit',
             hour12: true,
           })
+        : s.status === 'OFF' || s.status === 'VACATION'
+        ? 'N/A'
         : 'Working (In Progress)';
 
       return [
@@ -553,7 +763,7 @@ export class PunchService {
         `"${inStr}"`,
         `"${outStr}"`,
         s.hoursWorked.toFixed(2),
-        s.status,
+        statusLabels[s.status] || s.status,
         `"${(s.notes || '').replace(/"/g, '""')}"`,
       ];
     });
@@ -648,10 +858,10 @@ export class PunchService {
   }
 
   /**
-   * Updates or synchronizes a daily timecard shift (Clock In / Clock Out / Notes) for an employee.
+   * Updates or synchronizes a daily timecard shift (Clock In / Clock Out / Status / Notes) for an employee.
    */
   public static updateShift(dto: UpdateShiftDTO): TimecardShift {
-    const { employeeId, date, clockInTime, clockOutTime, notes } = dto;
+    const { employeeId, date, clockInTime, clockOutTime, status, notes } = dto;
 
     const employee = EmployeeService.getById(employeeId);
     if (!employee) {
@@ -671,7 +881,30 @@ export class PunchService {
     const inPunch = dayPunches.find((p) => p.punch_type === 'IN');
     const outPunch = dayPunches.find((p) => p.punch_type === 'OUT');
 
+    const upsertOverrideStmt = db.prepare(`
+      INSERT INTO shift_overrides (employee_id, shift_date, status, notes, updated_at)
+      VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(employee_id, shift_date)
+      DO UPDATE SET status = excluded.status, notes = excluded.notes, updated_at = CURRENT_TIMESTAMP
+    `);
+
     const updateTransaction = db.transaction(() => {
+      // If status is explicitly set to OFF or VACATION, remove day punches and persist override
+      if (status === 'OFF' || status === 'VACATION') {
+        db.prepare(`
+          DELETE FROM punches
+          WHERE employee_id = ? AND punched_at >= ? AND punched_at <= ?
+        `).run(employeeId, dayStart, dayEnd);
+
+        upsertOverrideStmt.run(
+          employeeId,
+          date,
+          status,
+          notes || (status === 'VACATION' ? 'Vacation' : 'Off')
+        );
+        return;
+      }
+
       // 1. Handle Clock In Time
       if (clockInTime) {
         if (inPunch) {
@@ -686,10 +919,14 @@ export class PunchService {
             VALUES (?, ?, 'IN', ?, ?)
           `).run(employee.id, employee.badgeNumber, clockInTime, notes || 'Sign In');
         }
+      } else if (clockInTime === '') {
+        if (inPunch) {
+          db.prepare('DELETE FROM punches WHERE id = ?').run(inPunch.id);
+        }
       }
 
       // 2. Handle Clock Out Time
-      if (clockOutTime) {
+      if (clockOutTime && status !== 'IN_PROGRESS') {
         if (outPunch) {
           db.prepare('UPDATE punches SET punched_at = ?, notes = ? WHERE id = ?').run(
             clockOutTime,
@@ -702,11 +939,16 @@ export class PunchService {
             VALUES (?, ?, 'OUT', ?, ?)
           `).run(employee.id, employee.badgeNumber, clockOutTime, notes || 'Sign Out');
         }
-      } else if (clockOutTime === null || clockOutTime === '') {
-        // If clockOutTime is explicitly cleared, delete existing OUT punch to set status as IN_PROGRESS
+      } else if (clockOutTime === null || clockOutTime === '' || status === 'IN_PROGRESS') {
+        // If clockOutTime is explicitly cleared or status is set to Working (IN_PROGRESS), delete OUT punch
         if (outPunch) {
           db.prepare('DELETE FROM punches WHERE id = ?').run(outPunch.id);
         }
+      }
+
+      // 3. Persist manual status selection if provided
+      if (status) {
+        upsertOverrideStmt.run(employeeId, date, status, notes || null);
       }
     });
 
@@ -743,6 +985,7 @@ export class PunchService {
    */
   public static resetAllPunches(): { deletedCount: number; resetAt: string } {
     const info = db.prepare('DELETE FROM punches').run();
+    db.prepare('DELETE FROM shift_overrides').run();
     const now = new Date().toISOString();
     SSEService.broadcast('PUNCH_RESET', { resetAt: now });
     return {
