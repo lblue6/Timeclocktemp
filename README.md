@@ -143,10 +143,10 @@ npm run dev
 │   └── tsconfig.json
 ├── frontend/
 │   ├── public/
-│   │   └── assets/          # Brand icons & splash screen assets
+│   │   └── assets/          # Brand icons & static assets
 │   ├── src/
 │   │   ├── components/
-│   │   │   ├── admin/       # Admin Dashboard, Splash Screen, Timecards, Punch History, Employees, Settings
+│   │   │   ├── admin/       # Admin Dashboard, Timecards, Punch History, Employees, Settings
 │   │   │   ├── common/      # Header, Toast notifications, Device Pairing & Restriction screens
 │   │   │   └── kiosk/       # Time Clock Punch Screen, Success Modal, PIN Change
 │   │   ├── context/         # LanguageContext (i18n)

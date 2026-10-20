@@ -4,7 +4,6 @@ import { PunchSuccessModal } from './components/kiosk/PunchSuccessModal';
 import { ChangePinModal } from './components/kiosk/ChangePinModal';
 import { AdminLoginModal } from './components/admin/AdminLoginModal';
 import { AdminDashboard } from './components/admin/AdminDashboard';
-import { AdminSplashScreen } from './components/admin/AdminSplashScreen';
 import { DevicePairingScreen } from './components/common/DevicePairingScreen';
 import { DeviceAccessRestrictedScreen } from './components/common/DeviceAccessRestrictedScreen';
 import { ToastContainer, ToastMessage } from './components/common/Toast';
@@ -15,7 +14,6 @@ import { Loader2 } from 'lucide-react';
 export const App: React.FC = () => {
   // Navigation View: 'kiosk' | 'admin' (defaults to 'admin' mode as requested)
   const [currentView, setCurrentView] = useState<'kiosk' | 'admin'>('admin');
-  const [showAdminSplash, setShowAdminSplash] = useState<boolean>(false);
 
   // Device Security State
   const [isDeviceChecking, setIsDeviceChecking] = useState<boolean>(true);
@@ -96,7 +94,6 @@ export const App: React.FC = () => {
             setCurrentView('kiosk');
           } else {
             setCurrentView('admin');
-            setShowAdminSplash(true);
           }
         }
       } catch {
@@ -175,14 +172,6 @@ export const App: React.FC = () => {
       {/* Toast Notification Container */}
       <ToastContainer toasts={toasts} onDismiss={removeToast} />
 
-      {/* Admin Portal Splash Screen (2 seconds) */}
-      {showAdminSplash && (
-        <AdminSplashScreen
-          durationMs={2000}
-          onComplete={() => setShowAdminSplash(false)}
-        />
-      )}
-
       {/* Main View Router */}
       {currentView === 'kiosk' ? (
         successData ? (
@@ -231,7 +220,6 @@ export const App: React.FC = () => {
         <AdminLoginModal
           onSuccess={() => {
             setIsAdminLoginOpen(false);
-            setShowAdminSplash(true);
             setCurrentView('admin');
             addToast('Welcome to Admin Portal.', 'success');
           }}
