@@ -33,6 +33,8 @@
   "timecards": "Cartes de Temps (Heures)",
   "punch_history": "Registres de Pointage",
   "hours_worked": "Heures Travaillées",
+  "week_hours": "Heures de la Semaine",
+  "day_hours": "Heures du Jour",
   "total_hours": "Heures Totales Travaillées",
   "export_timecards": "Exporter les Heures (CSV)",
   "settings": "Paramètres",

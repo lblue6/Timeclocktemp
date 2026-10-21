@@ -33,6 +33,8 @@
   "timecards": "Horas Trabajadas (Timecards)",
   "punch_history": "Historial de Fichajes",
   "hours_worked": "Horas Trabajadas",
+  "week_hours": "Horas de la Semana",
+  "day_hours": "Horas del Día",
   "total_hours": "Total de Horas Trabajadas",
   "export_timecards": "Exportar Horas (CSV)",
   "settings": "Configuración",

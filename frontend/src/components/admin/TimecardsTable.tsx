@@ -17,7 +17,7 @@ import {
   X,
   Loader2,
 } from 'lucide-react';
-import { formatLocalDate, stepLocalDate, formatToTimeInput } from '../../utils/dateUtils';
+import { formatLocalDate, stepLocalDate, formatToTimeInput, getWeekDateRange } from '../../utils/dateUtils';
 
 interface TimecardsTableProps {
   shifts: TimecardShift[];
@@ -204,6 +204,55 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
     .reduce((acc, s) => acc + s.hoursWorked, 0)
     .toFixed(2);
 
+  // Active reference week (Monday through Sunday) based on the selected date or start of range
+  const activeWeekRange = React.useMemo(() => {
+    const refDateStr = viewMode === 'daily' ? selectedDate : startDate || formatLocalDate();
+    return getWeekDateRange(refDateStr);
+  }, [viewMode, selectedDate, startDate]);
+
+  // Total worked hours for the active week (filtered by employee if one is selected)
+  const weeklyTotalHours = React.useMemo(() => {
+    const empFilterId = selectedEmployeeId ? parseInt(selectedEmployeeId, 10) : null;
+    const sum = shifts.reduce((acc, s) => {
+      if (empFilterId && s.employeeId !== empFilterId) return acc;
+      if (s.date >= activeWeekRange.weekStart && s.date <= activeWeekRange.weekEnd) {
+        return acc + (s.hoursWorked || 0);
+      }
+      return acc;
+    }, 0);
+    return sum.toFixed(2);
+  }, [shifts, selectedEmployeeId, activeWeekRange]);
+
+  /**
+   * Calculates an individual employee's cumulative worked hours for the Monday-Sunday week
+   * containing `dateStr`. Supports live preview while editing a row.
+   */
+  const getEmployeeWeeklyHours = React.useCallback(
+    (employeeId: number, dateStr: string, liveRowHours?: number | null): { total: number; weekLabel: string } => {
+      const { weekStart, weekEnd, weekLabel } = getWeekDateRange(dateStr);
+      let sum = 0;
+      let foundTargetDateInShifts = false;
+
+      for (const s of shifts) {
+        if (s.employeeId === employeeId && s.date >= weekStart && s.date <= weekEnd) {
+          if (s.date === dateStr && liveRowHours !== undefined && liveRowHours !== null) {
+            sum += liveRowHours;
+            foundTargetDateInShifts = true;
+          } else {
+            sum += s.hoursWorked || 0;
+          }
+        }
+      }
+
+      if (!foundTargetDateInShifts && liveRowHours !== undefined && liveRowHours !== null) {
+        sum += liveRowHours;
+      }
+
+      return { total: parseFloat(sum.toFixed(2)), weekLabel };
+    },
+    [shifts]
+  );
+
   const filteredCompleted = filteredShifts.filter(
     (s) => s.status === 'COMPLETED' || (s.status === 'LATE' && Boolean(s.clockOutTime))
   ).length;
@@ -360,7 +409,8 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
       </div>
 
       {/* Timecard KPI Metrics Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Card 1: Day Hours (or Range Total Hours) */}
         <div
           className={`p-4 rounded-xl shadow-xs border transition-colors flex items-center justify-between ${
             isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200/90 text-slate-900 shadow-sm'
@@ -368,10 +418,10 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
         >
           <div>
             <p className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-              {viewMode === 'daily' ? 'Day Hours' : t('total_hours')}
+              {viewMode === 'daily' ? t('day_hours') : t('total_hours')}
             </p>
             <h4 className="text-2xl font-extrabold text-sky-600 dark:text-sky-400 mt-0.5">
-              {filteredTotalHours} <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>hrs</span>
+              {filteredTotalHours} <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{t('hrs')}</span>
             </h4>
           </div>
           <div className="w-10 h-10 rounded-lg bg-sky-100/80 dark:bg-sky-950/60 text-sky-700 dark:text-sky-400 flex items-center justify-center border border-sky-200/60 dark:border-transparent">
@@ -379,6 +429,35 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
           </div>
         </div>
 
+        {/* Card 2: Week Hours (Mon - Sun) */}
+        <div
+          className={`p-4 rounded-xl shadow-xs border transition-colors flex items-center justify-between ${
+            isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200/90 text-slate-900 shadow-sm'
+          }`}
+        >
+          <div>
+            <div className="flex items-center space-x-1.5">
+              <p className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                {t('week_hours')}
+              </p>
+              <span
+                className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                  isDark ? 'bg-indigo-950/80 text-indigo-300 border border-indigo-800/70' : 'bg-indigo-50 text-indigo-700 border border-indigo-200/80'
+                }`}
+              >
+                {activeWeekRange.weekLabel}
+              </span>
+            </div>
+            <h4 className="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-0.5">
+              {weeklyTotalHours} <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{t('hrs')}</span>
+            </h4>
+          </div>
+          <div className="w-10 h-10 rounded-lg bg-indigo-100/80 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 flex items-center justify-center border border-indigo-200/60 dark:border-transparent">
+            <CalendarDays className="w-5 h-5" />
+          </div>
+        </div>
+
+        {/* Card 3: Completed Shifts */}
         <div
           className={`p-4 rounded-xl shadow-xs border transition-colors flex items-center justify-between ${
             isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200/90 text-slate-900 shadow-sm'
@@ -386,7 +465,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
         >
           <div>
             <p className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-              Completed Shifts
+              {t('completed_shifts')}
             </p>
             <h4 className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">
               {viewMode === 'daily' ? filteredCompleted : completedCount}
@@ -397,6 +476,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
           </div>
         </div>
 
+        {/* Card 4: Working Now (In Progress) */}
         <div
           className={`p-4 rounded-xl shadow-xs border transition-colors flex items-center justify-between ${
             isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200/90 text-slate-900 shadow-sm'
@@ -523,13 +603,14 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                 <th className="py-3.5 px-6">{t('clock_in')}</th>
                 <th className="py-3.5 px-6">{t('clock_out')}</th>
                 <th className="py-3.5 px-6">{t('hours_worked')}</th>
+                <th className="py-3.5 px-6">{t('week_hours')}</th>
                 <th className="py-3.5 px-6 text-right">{t('status')}</th>
               </tr>
             </thead>
             <tbody className={`divide-y ${isDark ? 'divide-slate-700/60 text-slate-300' : 'divide-slate-200 text-slate-800'}`}>
               {filteredShifts.length === 0 ? (
                 <tr>
-                  <td colSpan={isEditMode ? 8 : 7} className="py-12 text-center">
+                  <td colSpan={isEditMode ? 9 : 8} className="py-12 text-center">
                     <Clock className="w-12 h-12 text-slate-400 mx-auto mb-3 opacity-60" />
                     <p className={`text-base font-bold ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>No shift records found for this date.</p>
                     <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
@@ -574,6 +655,13 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                   const liveCalculation = isRowEditing
                     ? calculateLiveHours(editClockIn, editClockOut, editIsInProgress, editStatus)
                     : null;
+
+                  // Individual employee weekly worked hours (Mon - Sun of shift.date)
+                  const empWeekly = getEmployeeWeeklyHours(
+                    shift.employeeId,
+                    shift.date,
+                    isRowEditing && liveCalculation ? liveCalculation.hoursDecimal : undefined
+                  );
 
                   return (
                     <tr
@@ -842,6 +930,31 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                         ) : (
                           <span className="text-xs text-amber-600 dark:text-amber-400 font-bold">--</span>
                         )}
+                      </td>
+
+                      {/* Employee Weekly Worked Hours (Mon - Sun) */}
+                      <td className="py-4 px-6 whitespace-nowrap">
+                        <div
+                          className="inline-flex items-center space-x-1.5"
+                          title={`${shift.employeeName} — Week of ${empWeekly.weekLabel}`}
+                        >
+                          <span
+                            className={`px-2.5 py-1 rounded-md text-xs font-bold border shadow-2xs ${
+                              empWeekly.total >= 40
+                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
+                                : empWeekly.total > 0
+                                ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-800'
+                                : isDark
+                                ? 'bg-slate-800 text-slate-500 border-slate-700'
+                                : 'bg-slate-100 text-slate-500 border-slate-200'
+                            }`}
+                          >
+                            {empWeekly.total.toFixed(2)} {t('hrs')}
+                          </span>
+                          <span className={`text-[11px] hidden xl:inline ${isDark ? 'text-slate-400' : 'text-slate-500 font-medium'}`}>
+                            ({empWeekly.weekLabel})
+                          </span>
+                        </div>
                       </td>
 
                       {/* Status / Inline Actions */}

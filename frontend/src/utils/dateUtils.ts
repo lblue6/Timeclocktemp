@@ -59,3 +59,42 @@ export function formatToTimeInput(isoString?: string): string {
   const minutes = d.getMinutes().toString().padStart(2, '0');
   return `${hours}:${minutes}`;
 }
+
+/**
+ * Computes the Monday-through-Sunday week boundaries ('YYYY-MM-DD') and a human-readable
+ * short range label (e.g., 'Oct 19 – Oct 25') for any given 'YYYY-MM-DD' date string.
+ */
+export function getWeekDateRange(dateStr?: string): {
+  weekStart: string;
+  weekEnd: string;
+  weekLabel: string;
+} {
+  const baseStr = dateStr && dateStr.trim() ? dateStr.split('T')[0] : formatLocalDate();
+  const parts = baseStr.split('-');
+
+  const refDate =
+    parts.length === 3
+      ? new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10), 12, 0, 0)
+      : new Date();
+
+  const dayOfWeek = refDate.getDay(); // 0 = Sun, 1 = Mon, ..., 6 = Sat
+  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+
+  const monday = new Date(refDate);
+  monday.setDate(refDate.getDate() + diffToMonday);
+
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+
+  const weekStart = formatLocalDate(monday);
+  const weekEnd = formatLocalDate(sunday);
+
+  const startFormatted = monday.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const endFormatted = sunday.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+  return {
+    weekStart,
+    weekEnd,
+    weekLabel: `${startFormatted} – ${endFormatted}`,
+  };
+}

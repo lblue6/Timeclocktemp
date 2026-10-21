@@ -33,6 +33,8 @@
   "timecards": "Timecards (Hours Worked)",
   "punch_history": "Raw Punch Logs",
   "hours_worked": "Hours Worked",
+  "week_hours": "Week Hours",
+  "day_hours": "Day Hours",
   "total_hours": "Total Hours Worked",
   "export_timecards": "Export Timecards (CSV)",
   "settings": "Settings",
