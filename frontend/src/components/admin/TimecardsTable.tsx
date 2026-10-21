@@ -229,6 +229,9 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
     year: 'numeric',
   });
 
+  const todayDateStr = formatLocalDate();
+  const isSelectedDateFuture = selectedDate > todayDateStr;
+
   return (
     <div className="space-y-6">
       {/* Day Navigator Bar */}
@@ -301,6 +304,11 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
               <span className={`text-xs font-bold hidden sm:inline ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
                 ({dateFormatted})
               </span>
+              {isSelectedDateFuture && (
+                <span className="hidden lg:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-800">
+                  Future (Off / Vacation Only)
+                </span>
+              )}
             </div>
 
             <button
@@ -534,6 +542,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
               ) : (
                 filteredShifts.map((shift) => {
                   const isRowEditing = editingShiftId === shift.id;
+                  const isShiftFuture = shift.date > todayDateStr;
 
                   const inFormatted = shift.clockInTime
                     ? new Date(shift.clockInTime).toLocaleTimeString('en-US', {
@@ -589,17 +598,25 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                                 setEditingShiftId(null);
                               } else {
                                 setEditingShiftId(shift.id);
-                                setEditStatus(shift.status);
-                                setEditClockIn(shift.clockInTime ? formatToTimeInput(shift.clockInTime) : '');
-                                if (shift.clockOutTime) {
-                                  setEditClockOut(formatToTimeInput(shift.clockOutTime));
-                                  setEditIsInProgress(false);
-                                } else if (shift.status === 'OFF' || shift.status === 'VACATION') {
+                                if (isShiftFuture) {
+                                  // Future dates only allow scheduling Off or Vacation (no Sign In / Sign Out times)
+                                  setEditStatus(shift.status === 'VACATION' ? 'VACATION' : 'OFF');
+                                  setEditClockIn('');
                                   setEditClockOut('');
                                   setEditIsInProgress(false);
                                 } else {
-                                  setEditClockOut('');
-                                  setEditIsInProgress(true);
+                                  setEditStatus(shift.status);
+                                  setEditClockIn(shift.clockInTime ? formatToTimeInput(shift.clockInTime) : '');
+                                  if (shift.clockOutTime) {
+                                    setEditClockOut(formatToTimeInput(shift.clockOutTime));
+                                    setEditIsInProgress(false);
+                                  } else if (shift.status === 'OFF' || shift.status === 'VACATION') {
+                                    setEditClockOut('');
+                                    setEditIsInProgress(false);
+                                  } else {
+                                    setEditClockOut('');
+                                    setEditIsInProgress(true);
+                                  }
                                 }
                                 setEditNotes(shift.notes || '');
                               }
@@ -650,8 +667,15 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                         {isRowEditing ? (
                           <input
                             type="time"
+                            disabled={isShiftFuture || isOffOrVacationEditing}
+                            title={
+                              isShiftFuture
+                                ? 'Sign In times cannot be entered for future dates (Off / Vacation only)'
+                                : undefined
+                            }
                             value={editClockIn}
                             onChange={(e) => {
+                              if (isShiftFuture) return;
                               const val = e.target.value;
                               setEditClockIn(val);
                               if (val) {
@@ -667,8 +691,8 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                               }
                             }}
                             className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold focus:outline-none focus:ring-2 focus:ring-sky-500 ${
-                              isOffOrVacationEditing
-                                ? 'opacity-50 bg-slate-200 dark:bg-slate-800'
+                              isShiftFuture || isOffOrVacationEditing
+                                ? 'opacity-40 cursor-not-allowed bg-slate-200 dark:bg-slate-800'
                                 : isDark
                                 ? 'bg-slate-700 border-slate-600 text-white'
                                 : 'bg-white border-slate-300 text-slate-900 shadow-2xs'
@@ -702,9 +726,15 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                           <div className="space-y-1.5">
                             <input
                               type="time"
-                              disabled={editIsInProgress || isOffOrVacationEditing}
+                              disabled={isShiftFuture || editIsInProgress || isOffOrVacationEditing}
+                              title={
+                                isShiftFuture
+                                  ? 'Sign Out times cannot be entered for future dates (Off / Vacation only)'
+                                  : undefined
+                              }
                               value={editClockOut}
                               onChange={(e) => {
+                                if (isShiftFuture) return;
                                 const val = e.target.value;
                                 setEditClockOut(val);
                                 if (val) {
@@ -717,40 +747,42 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                                 }
                               }}
                               className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold focus:outline-none focus:ring-2 focus:ring-sky-500 ${
-                                editIsInProgress || isOffOrVacationEditing
+                                isShiftFuture || editIsInProgress || isOffOrVacationEditing
                                   ? 'opacity-40 cursor-not-allowed bg-slate-200 dark:bg-slate-800'
                                   : isDark
                                   ? 'bg-slate-700 border-slate-600 text-white'
                                   : 'bg-white border-slate-300 text-slate-900 shadow-2xs'
                               }`}
                             />
-                            <label className="flex items-center space-x-1.5 text-xs cursor-pointer select-none">
-                              <input
-                                type="checkbox"
-                                disabled={isOffOrVacationEditing}
-                                checked={editIsInProgress}
-                                onChange={(e) => {
-                                  const checked = e.target.checked;
-                                  setEditIsInProgress(checked);
-                                  if (checked) {
-                                    setEditClockOut('');
-                                    if (isTimeInputLate(editClockIn, shift.date) || editStatus === 'LATE') {
-                                      setEditStatus('LATE');
-                                    } else {
-                                      setEditStatus('IN_PROGRESS');
+                            {!isShiftFuture && (
+                              <label className="flex items-center space-x-1.5 text-xs cursor-pointer select-none">
+                                <input
+                                  type="checkbox"
+                                  disabled={isOffOrVacationEditing}
+                                  checked={editIsInProgress}
+                                  onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    setEditIsInProgress(checked);
+                                    if (checked) {
+                                      setEditClockOut('');
+                                      if (isTimeInputLate(editClockIn, shift.date) || editStatus === 'LATE') {
+                                        setEditStatus('LATE');
+                                      } else {
+                                        setEditStatus('IN_PROGRESS');
+                                      }
+                                    } else if (editClockOut) {
+                                      if (isTimeInputLate(editClockIn, shift.date) || editStatus === 'LATE') {
+                                        setEditStatus('LATE');
+                                      } else {
+                                        setEditStatus('COMPLETED');
+                                      }
                                     }
-                                  } else if (editClockOut) {
-                                    if (isTimeInputLate(editClockIn, shift.date) || editStatus === 'LATE') {
-                                      setEditStatus('LATE');
-                                    } else {
-                                      setEditStatus('COMPLETED');
-                                    }
-                                  }
-                                }}
-                                className="rounded text-sky-600 focus:ring-sky-500"
-                              />
-                              <span className={isDark ? 'text-slate-300' : 'text-slate-700 font-semibold'}>In Progress</span>
-                            </label>
+                                  }}
+                                  className="rounded text-sky-600 focus:ring-sky-500"
+                                />
+                                <span className={isDark ? 'text-slate-300' : 'text-slate-700 font-semibold'}>In Progress</span>
+                              </label>
+                            )}
                           </div>
                         ) : shift.clockOutTime ? (
                           <span className="inline-flex items-center space-x-1.5">
@@ -840,9 +872,13 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                                   : 'bg-white border-slate-300 text-slate-900 shadow-2xs'
                               }`}
                             >
-                              <option value="IN_PROGRESS">{t('status_working')}</option>
-                              <option value="LATE">{t('status_late')}</option>
-                              <option value="COMPLETED">{t('status_completed')}</option>
+                              {!isShiftFuture && (
+                                <>
+                                  <option value="IN_PROGRESS">{t('status_working')}</option>
+                                  <option value="LATE">{t('status_late')}</option>
+                                  <option value="COMPLETED">{t('status_completed')}</option>
+                                </>
+                              )}
                               <option value="OFF">{t('status_off')}</option>
                               <option value="VACATION">{t('status_vacation')}</option>
                             </select>

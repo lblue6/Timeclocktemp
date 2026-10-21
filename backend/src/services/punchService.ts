@@ -868,6 +868,17 @@ export class PunchService {
       throw new Error(`Employee #${employeeId} not found.`);
     }
 
+    // Enforce Option B rule: Future dates only allow scheduling 'OFF' or 'VACATION' (no Sign In / Sign Out hours)
+    const todayDateStr = formatLocalDate(new Date());
+    const isFutureDate = date > todayDateStr;
+    if (isFutureDate) {
+      if ((status && status !== 'OFF' && status !== 'VACATION') || clockInTime || clockOutTime) {
+        throw new Error(
+          'Future dates only allow scheduling Off or Vacation status. Sign In and Sign Out times cannot be recorded for future dates.'
+        );
+      }
+    }
+
     const { startIso: dayStart, endIso: dayEnd } = getLocalDayRange(date);
 
     // Fetch existing punches for this employee on this date
