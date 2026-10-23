@@ -111,11 +111,12 @@ export class PunchController {
 
   public static exportTimecardsCsv = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
+      const employeeId = req.query.employeeId ? parseInt(req.query.employeeId as string, 10) : undefined;
       const date = req.query.date as string | undefined;
       const startDate = req.query.startDate as string | undefined;
       const endDate = req.query.endDate as string | undefined;
 
-      const csvData = PunchService.exportTimecardsCsv({ date, startDate, endDate });
+      const csvData = PunchService.exportTimecardsCsv({ employeeId, date, startDate, endDate });
 
       // Determine week start and week end dates for the file name
       let filenameDates: string;
@@ -126,7 +127,8 @@ export class PunchController {
         filenameDates = `${weekStart}_to_${weekEnd}`;
       }
 
-      const filename = `surestaff_timecards_${filenameDates}.csv`;
+      const empSuffix = employeeId ? `_emp_${employeeId}` : '';
+      const filename = `surestaff_timecards${empSuffix}_${filenameDates}.csv`;
 
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
@@ -138,11 +140,12 @@ export class PunchController {
 
   public static exportCsv = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
+      const employeeId = req.query.employeeId ? parseInt(req.query.employeeId as string, 10) : undefined;
       const date = req.query.date as string | undefined;
       const startDate = req.query.startDate as string | undefined;
       const endDate = req.query.endDate as string | undefined;
 
-      const csvData = PunchService.exportToCsv({ date, startDate, endDate });
+      const csvData = PunchService.exportToCsv({ employeeId, date, startDate, endDate });
 
       let filenameDates: string;
       if (startDate && endDate) {
@@ -152,7 +155,8 @@ export class PunchController {
         filenameDates = `${weekStart}_to_${weekEnd}`;
       }
 
-      const filename = `punches_${filenameDates}.csv`;
+      const empSuffix = employeeId ? `_emp_${employeeId}` : '';
+      const filename = `punches${empSuffix}_${filenameDates}.csv`;
 
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);

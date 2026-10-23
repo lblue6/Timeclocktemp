@@ -50,6 +50,8 @@ Thumbs.db
 
 # Temporary & Binary Files
 *.pdf
+!docs/Time_Clock_Temp_User_Guide.pdf
+!Time_Clock_Temp_User_Guide.pdf
 scratch/
 __pycache__/
 *.py[cod]

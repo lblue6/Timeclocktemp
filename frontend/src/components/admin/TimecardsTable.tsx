@@ -263,9 +263,9 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
   const handleExportCsv = () => {
     let url: string;
     if (viewMode === 'daily') {
-      url = api.getExportTimecardsCsvUrl(selectedDate, selectedDate);
+      url = api.getExportTimecardsCsvUrl(selectedDate, selectedDate, selectedEmployeeId || undefined);
     } else {
-      url = api.getExportTimecardsCsvUrl(startDate || undefined, endDate || undefined);
+      url = api.getExportTimecardsCsvUrl(startDate || undefined, endDate || undefined, selectedEmployeeId || undefined);
     }
     window.open(url, '_blank');
   };

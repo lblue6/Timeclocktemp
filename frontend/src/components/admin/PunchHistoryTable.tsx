@@ -82,9 +82,9 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
   const handleExportCsv = () => {
     let url: string;
     if (viewMode === 'daily') {
-      url = api.getExportCsvUrl(selectedDate, selectedDate);
+      url = api.getExportCsvUrl(selectedDate, selectedDate, selectedEmployeeId || undefined);
     } else {
-      url = api.getExportCsvUrl(startDate || undefined, endDate || undefined);
+      url = api.getExportCsvUrl(startDate || undefined, endDate || undefined, selectedEmployeeId || undefined);
     }
     window.open(url, '_blank');
   };

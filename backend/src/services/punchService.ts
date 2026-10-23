@@ -17,6 +17,7 @@ import { SettingsService } from './settingsService';
 import {
   formatLocalDate,
   getLocalDayRange,
+  getWeekRange,
   getZonedDateParts,
   isSaturdayInZone,
   applyPunchRounding,
@@ -712,10 +713,31 @@ export class PunchService {
   }
 
   /**
-   * Generates a CSV export of timecard shifts and hours worked for payroll processing.
+   * Generates a CSV export of timecard shifts and hours worked for payroll processing,
+   * including both daily/period hours and Monday-Sunday weekly hours per employee.
    */
-  public static exportTimecardsCsv(filters: { date?: string; startDate?: string; endDate?: string }): string {
+  public static exportTimecardsCsv(filters: {
+    employeeId?: number;
+    date?: string;
+    startDate?: string;
+    endDate?: string;
+  }): string {
     const report = PunchService.getTimecards(filters);
+    const allShiftsReport = PunchService.getTimecards({ employeeId: filters.employeeId });
+
+    const getEmpWeekHours = (employeeId: number, dateStr: string): { total: number; weekRangeLabel: string } => {
+      const { weekStart, weekEnd } = getWeekRange(dateStr);
+      let sum = 0;
+      for (const sh of allShiftsReport.shifts) {
+        if (sh.employeeId === employeeId && sh.date >= weekStart && sh.date <= weekEnd) {
+          sum += sh.hoursWorked || 0;
+        }
+      }
+      return {
+        total: parseFloat(sum.toFixed(2)),
+        weekRangeLabel: `${weekStart} to ${weekEnd}`,
+      };
+    };
 
     const statusLabels: Record<ShiftStatus, string> = {
       IN_PROGRESS: 'Working',
@@ -732,6 +754,8 @@ export class PunchService {
       'Sign In (Clock In)',
       'Sign Out (Clock Out)',
       'Hours Worked',
+      'Week Hours (Mon-Sun)',
+      'Week Period',
       'Status',
       'Notes',
     ];
@@ -756,6 +780,8 @@ export class PunchService {
         ? 'N/A'
         : 'Working (In Progress)';
 
+      const empWeek = getEmpWeekHours(s.employeeId, s.date);
+
       return [
         `"${s.employeeName.replace(/"/g, '""')}"`,
         `"${s.badgeNumber}"`,
@@ -763,19 +789,88 @@ export class PunchService {
         `"${inStr}"`,
         `"${outStr}"`,
         s.hoursWorked.toFixed(2),
+        empWeek.total.toFixed(2),
+        `"${empWeek.weekRangeLabel}"`,
         statusLabels[s.status] || s.status,
         `"${(s.notes || '').replace(/"/g, '""')}"`,
       ];
     });
 
-    return [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    // Build per-employee independent summary (Daily/Period Hours & Weekly Hours)
+    const refDateForWeek = filters.date || filters.startDate || formatLocalDate(new Date());
+    const refWeek = getWeekRange(refDateForWeek);
+    const employeeSummaryMap = new Map<
+      number,
+      { employeeName: string; badgeNumber: string; periodHours: number; weekHours: number }
+    >();
+
+    for (const s of report.shifts) {
+      if (!employeeSummaryMap.has(s.employeeId)) {
+        const empWeek = getEmpWeekHours(s.employeeId, refDateForWeek);
+        employeeSummaryMap.set(s.employeeId, {
+          employeeName: s.employeeName,
+          badgeNumber: s.badgeNumber,
+          periodHours: 0,
+          weekHours: empWeek.total,
+        });
+      }
+      const entry = employeeSummaryMap.get(s.employeeId)!;
+      entry.periodHours += s.hoursWorked || 0;
+    }
+
+    const sortedSummaries = Array.from(employeeSummaryMap.values()).sort((a, b) =>
+      a.badgeNumber.localeCompare(b.badgeNumber)
+    );
+
+    let totalPeriodAll = 0;
+    let totalWeekAll = 0;
+
+    const summaryLines: string[] = [
+      '',
+      '"=== SUMMARY BY EMPLOYEE (DAILY / PERIOD & WEEKLY TOTALS) ==="',
+      ['Employee Name', 'Badge Number', 'Selected Day / Period Hours', 'Week Hours (Mon-Sun)', 'Reference Week'].join(
+        ','
+      ),
+    ];
+
+    for (const item of sortedSummaries) {
+      totalPeriodAll += item.periodHours;
+      totalWeekAll += item.weekHours;
+      summaryLines.push(
+        [
+          `"${item.employeeName.replace(/"/g, '""')}"`,
+          `"${item.badgeNumber}"`,
+          item.periodHours.toFixed(2),
+          item.weekHours.toFixed(2),
+          `"${refWeek.weekStart} to ${refWeek.weekEnd}"`,
+        ].join(',')
+      );
+    }
+
+    summaryLines.push(
+      [
+        '"TOTAL (ALL LISTED EMPLOYEES)"',
+        '""',
+        totalPeriodAll.toFixed(2),
+        totalWeekAll.toFixed(2),
+        `"${refWeek.weekStart} to ${refWeek.weekEnd}"`,
+      ].join(',')
+    );
+
+    return [headers.join(','), ...rows.map((r) => r.join(',')), ...summaryLines].join('\n');
   }
 
   /**
    * Generates raw punches CSV export.
    */
-  public static exportToCsv(filters: { date?: string; startDate?: string; endDate?: string }): string {
+  public static exportToCsv(filters: {
+    employeeId?: number;
+    date?: string;
+    startDate?: string;
+    endDate?: string;
+  }): string {
     const result = PunchService.getPunches({
+      employeeId: filters.employeeId,
       date: filters.date,
       startDate: filters.startDate,
       endDate: filters.endDate,

@@ -188,10 +188,11 @@ export const api = {
     });
   },
 
-  getExportTimecardsCsvUrl: (startDate?: string, endDate?: string) => {
+  getExportTimecardsCsvUrl: (startDate?: string, endDate?: string, employeeId?: string | number) => {
     const params = new URLSearchParams();
     if (startDate) params.append('startDate', startDate);
     if (endDate) params.append('endDate', endDate);
+    if (employeeId) params.append('employeeId', String(employeeId));
     return `/api/timecards/export?${params.toString()}`;
   },
 
@@ -222,10 +223,11 @@ export const api = {
     });
   },
 
-  getExportCsvUrl: (startDate?: string, endDate?: string) => {
+  getExportCsvUrl: (startDate?: string, endDate?: string, employeeId?: string | number) => {
     const params = new URLSearchParams();
     if (startDate) params.append('startDate', startDate);
     if (endDate) params.append('endDate', endDate);
+    if (employeeId) params.append('employeeId', String(employeeId));
     return `/api/punches/export?${params.toString()}`;
   },
 

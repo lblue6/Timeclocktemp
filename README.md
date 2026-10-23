@@ -10,6 +10,8 @@
 
 A modern, production-ready, full-stack **Time Clock Kiosk & Temporary Workforce Management Platform** (**Time Clock Temp**) tailored for industrial plants, warehouses, factories, and staffing agencies (**SURESTAFF**). Designed for reliability, ease of use on touch terminals/tablets, real-time shift tracking, and seamless payroll reporting.
 
+📄 **[Download Official User Guide (PDF — Full Color, ver 1.2.0)](docs/Time_Clock_Temp_User_Guide.pdf)**
+
 ---
 
 ## 📸 System Previews
