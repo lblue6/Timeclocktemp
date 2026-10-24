@@ -7,6 +7,7 @@ import { EmployeeTable } from './EmployeeTable';
 import { EmployeeModal } from './EmployeeModal';
 import { TimecardsTable } from './TimecardsTable';
 import { PunchHistoryTable } from './PunchHistoryTable';
+import { PunctualityAnalytics } from './PunctualityAnalytics';
 import { AuthorizedDevicesTable } from './AuthorizedDevicesTable';
 import { SettingsModal } from './SettingsModal';
 import {
@@ -17,6 +18,7 @@ import {
   UserCheck,
   KeyRound,
   CalendarDays,
+  BarChart3,
   Tablet,
   Sun,
   Moon,
@@ -75,8 +77,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
   };
 
-  // Active Navigation Tab: 'timecards' | 'employees' | 'punches' | 'devices'
-  const [activeTab, setActiveTab] = useState<'timecards' | 'employees' | 'punches' | 'devices'>('timecards');
+  // Active Navigation Tab: 'timecards' | 'employees' | 'punches' | 'analytics' | 'devices'
+  const [activeTab, setActiveTab] = useState<'timecards' | 'employees' | 'punches' | 'analytics' | 'devices'>('timecards');
 
   // Data States
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -460,6 +462,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </button>
 
             <button
+              onClick={() => setActiveTab('analytics')}
+              className={`py-3 px-1 border-b-2 font-bold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
+                activeTab === 'analytics'
+                  ? 'border-sky-600 text-sky-600 dark:border-sky-400 dark:text-sky-400'
+                  : isDark
+                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-400 font-semibold'
+              }`}
+            >
+              <BarChart3 className="w-4 h-4" />
+              <span>{t('analytics_tab')}</span>
+            </button>
+
+            <button
               onClick={() => setActiveTab('devices')}
               className={`py-3 px-1 border-b-2 font-bold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
                 activeTab === 'devices'
@@ -498,6 +514,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             onEditEmployee={handleEditEmployee}
             onDeleteEmployee={handleDeleteEmployee}
             onResetPin={(emp) => setResetPinEmployee(emp)}
+          />
+        ) : activeTab === 'analytics' ? (
+          <PunctualityAnalytics
+            shifts={timecards}
+            employees={employees}
+            settings={settings}
+            isDark={isDark}
           />
         ) : activeTab === 'devices' ? (
           <AuthorizedDevicesTable

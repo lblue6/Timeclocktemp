@@ -1,6 +1,6 @@
 {
   "name": "employee-timeclock-system",
-  "version": "1.0.0",
+  "version": "1.3.0",
   "private": true,
   "description": "Full-Stack Employee Time Clock Kiosk & Management System",
   "scripts": {

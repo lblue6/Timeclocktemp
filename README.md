@@ -10,7 +10,7 @@
 
 A modern, production-ready, full-stack **Time Clock Kiosk & Temporary Workforce Management Platform** (**Time Clock Temp**) tailored for industrial plants, warehouses, factories, and staffing agencies (**SURESTAFF**). Designed for reliability, ease of use on touch terminals/tablets, real-time shift tracking, and seamless payroll reporting.
 
-📄 **[Download Official User Guide (PDF — Full Color, ver 1.2.0)](docs/Time_Clock_Temp_User_Guide.pdf)**
+📄 **[Download Official User Guide (PDF — Full Color, ver 1.3.0)](docs/Time_Clock_Temp_User_Guide.pdf)**
 
 ---
 
@@ -44,21 +44,28 @@ A modern, production-ready, full-stack **Time Clock Kiosk & Temporary Workforce 
 
 ---
 
-### 5. Hardware & Tablets Security (`Hardware & Tablets`)
+### 5. Punctuality & Efficiency Visual Analytics (`Punctuality & Efficiency`)
+> Interactive, chart-driven workforce analytics console located between *Raw Punch Logs* and *Hardware & Tablets*. Features circular ring gauges (*On-Time Rate*, *Mon–Fri Attendance Rate*, and *50h Mandatory Goal* tracking `40h Reg + 10h Mandatory OT`), vertical worked-hours column charts with trend lines, a solid **Pie Chart** for punctuality/attendance distribution, segmented attendance block towers, and a Monday–Saturday performance curve (with Sundays excluded and Saturdays tracked as bonus/extra hours). Selecting any individual employee dynamically transforms the entire view to display exclusively that worker's daily charts and shift notes.
+
+![Punctuality & Efficiency Analytics](docs/screenshots/admin-punctuality-efficiency.png)
+
+---
+
+### 6. Hardware & Tablets Security (`Hardware & Tablets`)
 > Production **Device Hardware Security Lock** preventing unauthorized access from personal mobile phones, featuring Master Pairing Key management, an **Authorized Devices Roster**, and a **Lock Device Registrations** toggle to block new device pairings once all company terminals are registered.
 
 ![Device Security & Hardware Lock](docs/screenshots/admin-device-security.png)
 
 ---
 
-### 6. Light Theme & Full Daily Roster View (`Light Mode`)
+### 7. Light Theme & Full Daily Roster View (`Light Mode`)
 > One-click instant switch between **Dark Mode** and **Light Mode** with high-contrast typography and zero-flicker theme transitions. Displays the full daily employee roster with automatic status badges (*Working*, *Late*, *Completed*, *Off*, *Vacation*).
 
 ![Admin Portal Light Theme](docs/screenshots/admin-light-theme.png)
 
 ---
 
-### 7. System Settings & Shift Configuration (`Settings`)
+### 8. System Settings & Shift Configuration (`Settings`)
 > Centralized configuration modal organized into **General**, **Punch Rounding**, and **Security & Cycle** tabs. Allows administrators to switch between *Kiosk Mode* and *Admin Mode*, customize the *Company Name* dynamically across all terminals, configure weekday & Saturday shift grace windows, adjust timeouts/cooldowns, and update the Master Admin PIN.
 
 ![System Settings Modal](docs/screenshots/admin-system-settings.png)
@@ -78,6 +85,7 @@ A modern, production-ready, full-stack **Time Clock Kiosk & Temporary Workforce 
 
 ### 📊 Admin Portal & Payroll Management
 - **Timecard Shift Aggregator**: Groups atomic punches into daily shifts with both **Daily View (Day-by-Day)** and **Date Range** filters, calculating net hours worked with precision.
+- **Punctuality & Efficiency Visual Analytics (`v1.3.0`)**: Dedicated visual analytics dashboard evaluating core Monday–Friday attendance (`50h Mandatory Schedule: 40h Reg + 10h Mandatory OT`), optional Saturday bonus hours, and Sunday exclusions via circular ring gauges, vertical column charts, solid Pie Charts, segmented block towers, and exclusive single-employee drill-down views.
 - **Comprehensive Shift Statuses**: Supports `Working` (*In Progress*), `Late`, `Completed`, `Off`, and `Vacation` statuses with color-coded badges and automatic 0-hour calculation for `Off` and `Vacation` entries.
 - **Automated Meal Break Deduction**: Shifts of 6+ hours automatically deduct 30 minutes for unpaid lunch.
 - **Interactive Inline Editing**: Click the **Edit** button to reveal selection circles on table rows, allowing managers to adjust clock-in/out times, change shift status, toggle in-progress shifts, and view live recalculations before saving.

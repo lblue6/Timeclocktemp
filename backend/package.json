@@ -1,6 +1,6 @@
 {
   "name": "employee-timeclock-backend",
-  "version": "1.0.0",
+  "version": "1.3.0",
   "description": "Backend API for Employee Time Clock and Management System",
   "main": "dist/server.js",
   "scripts": {
