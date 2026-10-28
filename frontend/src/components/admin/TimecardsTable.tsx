@@ -281,6 +281,10 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
   const todayDateStr = formatLocalDate();
   const isSelectedDateFuture = selectedDate > todayDateStr;
 
+  // Expand table card width slightly and tighten column padding when an employee row is actively being edited
+  const isAnyRowEditing = Boolean(editingShiftId);
+  const cellPaddingX = isAnyRowEditing ? 'px-2.5 lg:px-3' : 'px-6';
+
   return (
     <div className="space-y-6">
       {/* Day Navigator Bar */}
@@ -496,10 +500,14 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
         </div>
       </div>
 
-      {/* Main Table Card */}
+      {/* Main Table Card — Subtly expands when an employee row is selected for inline editing */}
       <div
-        className={`rounded-2xl shadow-sm border overflow-hidden transition-colors ${
-          isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200/90 shadow-sm'
+        className={`rounded-2xl border overflow-hidden transition-all duration-300 ease-out ${
+          isAnyRowEditing
+            ? 'w-[calc(100vw-1.5rem)] sm:w-[calc(100vw-2.5rem)] max-w-[1260px] relative left-1/2 -translate-x-1/2 shadow-lg ring-1 ring-sky-500/30'
+            : 'w-full shadow-sm'
+        } ${
+          isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200/90'
         }`}
       >
         {/* Filters & Export Header */}
@@ -585,7 +593,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
         </div>
 
         {/* Timecards Shift List */}
-        <div className="overflow-x-auto">
+        <div tabIndex={0} role="region" aria-label="Timecards shifts" className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead
               className={`font-bold uppercase tracking-wider text-[11px] border-b ${
@@ -596,15 +604,15 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
             >
               <tr>
                 {/* Circle column when in Edit Mode */}
-                {isEditMode && <th className="py-3.5 px-4 w-12 text-center"></th>}
-                <th className="py-3.5 px-6">{t('filter_date')}</th>
-                <th className="py-3.5 px-6">{t('employee')}</th>
-                <th className="py-3.5 px-6">{t('badge_number')}</th>
-                <th className="py-3.5 px-6">{t('clock_in')}</th>
-                <th className="py-3.5 px-6">{t('clock_out')}</th>
-                <th className="py-3.5 px-6">{t('hours_worked')}</th>
-                <th className="py-3.5 px-6">{t('week_hours')}</th>
-                <th className="py-3.5 px-6 text-right">{t('status')}</th>
+                {isEditMode && <th className={`py-3.5 ${isAnyRowEditing ? 'px-3 w-10' : 'px-4 w-12'} text-center`}></th>}
+                <th className={`py-3.5 ${cellPaddingX} whitespace-nowrap`}>{t('filter_date')}</th>
+                <th className={`py-3.5 ${cellPaddingX}`}>{t('employee')}</th>
+                <th className={`py-3.5 ${cellPaddingX}`}>{t('badge_number')}</th>
+                <th className={`py-3.5 ${cellPaddingX}`}>{t('clock_in')}</th>
+                <th className={`py-3.5 ${cellPaddingX}`}>{t('clock_out')}</th>
+                <th className={`py-3.5 ${cellPaddingX}`}>{t('hours_worked')}</th>
+                <th className={`py-3.5 ${isAnyRowEditing ? 'pl-2.5 pr-1.5' : cellPaddingX}`}>{t('week_hours')}</th>
+                <th className={`py-3.5 ${isAnyRowEditing ? 'pl-1.5 pr-3.5 w-px' : cellPaddingX} text-right`}>{t('status')}</th>
               </tr>
             </thead>
             <tbody className={`divide-y ${isDark ? 'divide-slate-700/60 text-slate-300' : 'divide-slate-200 text-slate-800'}`}>
@@ -678,7 +686,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                     >
                       {/* Interactive Selection Circle (when in Edit Mode) */}
                       {isEditMode && (
-                        <td className="py-4 px-4 text-center align-middle">
+                        <td className={`py-4 ${isAnyRowEditing ? 'px-3' : 'px-4'} text-center align-middle`}>
                           <button
                             type="button"
                             onClick={() => {
@@ -728,17 +736,17 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                       )}
 
                       {/* Date Column */}
-                      <td className={`py-4 px-6 font-semibold whitespace-nowrap ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                      <td className={`py-4 ${cellPaddingX} font-semibold whitespace-nowrap ${isDark ? 'text-white' : 'text-slate-900'}`}>
                         {shift.date}
                       </td>
 
                       {/* Employee Name */}
-                      <td className={`py-4 px-6 font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                      <td className={`py-4 ${cellPaddingX} font-bold ${isAnyRowEditing ? 'whitespace-nowrap' : ''} ${isDark ? 'text-white' : 'text-slate-900'}`}>
                         {shift.employeeName}
                       </td>
 
                       {/* Badge # */}
-                      <td className="py-4 px-6 font-mono text-xs">
+                      <td className={`py-4 ${cellPaddingX} font-mono text-xs whitespace-nowrap`}>
                         <span
                           className={`px-2.5 py-1 rounded-md font-bold border ${
                             isDark
@@ -751,7 +759,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                       </td>
 
                       {/* Sign In (Clock In) */}
-                      <td className="py-4 px-6 font-semibold">
+                      <td className={`py-4 ${cellPaddingX} font-semibold whitespace-nowrap`}>
                         {isRowEditing ? (
                           <input
                             type="time"
@@ -778,7 +786,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                                 }
                               }
                             }}
-                            className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold focus:outline-none focus:ring-2 focus:ring-sky-500 ${
+                            className={`px-2 py-1.5 rounded-lg border text-xs font-bold focus:outline-none focus:ring-2 focus:ring-sky-500 ${
                               isShiftFuture || isOffOrVacationEditing
                                 ? 'opacity-40 cursor-not-allowed bg-slate-200 dark:bg-slate-800'
                                 : isDark
@@ -809,7 +817,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                       </td>
 
                       {/* Sign Out (Clock Out) */}
-                      <td className="py-4 px-6 font-medium">
+                      <td className={`py-4 ${cellPaddingX} font-medium whitespace-nowrap`}>
                         {isRowEditing ? (
                           <div className="space-y-1.5">
                             <input
@@ -834,7 +842,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                                   }
                                 }
                               }}
-                              className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold focus:outline-none focus:ring-2 focus:ring-sky-500 ${
+                              className={`px-2 py-1.5 rounded-lg border text-xs font-bold focus:outline-none focus:ring-2 focus:ring-sky-500 ${
                                 isShiftFuture || editIsInProgress || isOffOrVacationEditing
                                   ? 'opacity-40 cursor-not-allowed bg-slate-200 dark:bg-slate-800'
                                   : isDark
@@ -890,15 +898,15 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                       </td>
 
                       {/* Hours Worked */}
-                      <td className="py-4 px-6">
+                      <td className={`py-4 ${cellPaddingX} whitespace-nowrap`}>
                         {isRowEditing && liveCalculation ? (
                           isOffOrVacationEditing ? (
                             <span className={`text-xs font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                               0.00 hrs ({liveCalculation.formatted})
                             </span>
                           ) : !editIsInProgress && liveCalculation.hoursDecimal > 0 ? (
-                            <div className="flex items-center space-x-2">
-                              <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-sky-600 text-white border border-sky-500 shadow-xs">
+                            <div className="flex items-center space-x-1.5">
+                              <span className="px-2 py-1 rounded-md text-xs font-bold bg-sky-600 text-white border border-sky-500 shadow-xs">
                                 {liveCalculation.hoursDecimal.toFixed(2)} hrs
                               </span>
                               <span className="text-xs text-sky-600 dark:text-sky-400 font-bold">
@@ -933,7 +941,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                       </td>
 
                       {/* Employee Weekly Worked Hours (Mon - Sun) */}
-                      <td className="py-4 px-6 whitespace-nowrap">
+                      <td className={`py-4 ${isAnyRowEditing ? 'pl-2.5 pr-1.5' : cellPaddingX} whitespace-nowrap`}>
                         <div
                           className="inline-flex items-center space-x-1.5"
                           title={`${shift.employeeName} — Week of ${empWeekly.weekLabel}`}
@@ -958,9 +966,9 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                       </td>
 
                       {/* Status / Inline Actions */}
-                      <td className="py-4 px-6 text-right">
+                      <td className={`py-4 ${isAnyRowEditing ? 'pl-1.5 pr-3.5 w-px' : cellPaddingX} text-right whitespace-nowrap`}>
                         {isRowEditing ? (
-                          <div className="flex items-center justify-end space-x-2">
+                          <div className="flex items-center justify-end space-x-1.5">
                             {/* Status Dropdown Selector */}
                             <select
                               value={editStatus}
@@ -1027,7 +1035,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                               }}
                               disabled={isSaving}
                               title="Save Changes"
-                              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-xs transition-all flex items-center space-x-1"
+                              className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-xs transition-all flex items-center space-x-1"
                             >
                               {isSaving ? (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

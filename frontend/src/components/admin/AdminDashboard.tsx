@@ -254,7 +254,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const activeEmployees = employees.filter((e) => e.isActive).length;
 
   return (
-    <div className={`min-h-screen flex flex-col ${isDark ? 'dark bg-slate-900 text-slate-100' : 'bg-[#F1F5F9] text-slate-900'}`}>
+    <div className={`min-h-screen flex flex-col overflow-x-hidden ${isDark ? 'dark bg-slate-900 text-slate-100' : 'bg-[#F1F5F9] text-slate-900'}`}>
       {/* Top Navbar */}
       <header
         className={`border-b sticky top-0 z-30 shadow-xs ${
@@ -565,6 +565,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {isEmployeeModalOpen && (
         <EmployeeModal
           employee={selectedEmployee}
+          isDark={isDark}
           onSuccess={(msg) => {
             onShowToast(msg, 'success');
             loadData();
