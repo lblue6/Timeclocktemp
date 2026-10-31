@@ -50,7 +50,7 @@ export const PunchSuccessModal: React.FC<PunchSuccessModalProps> = ({
       {/* Standalone Success Card Matching Image 2 with absolutely nothing behind it */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-lg shadow-2xl p-10 sm:p-14 w-full max-w-md mx-auto text-center flex flex-col items-center justify-center animate-success relative overflow-hidden"
+        className="bg-white rounded-lg shadow-2xl p-10 sm:p-14 w-full max-w-md mx-auto text-center flex flex-col items-center justify-center animate-success relative overflow-hidden cursor-default"
       >
         {/* Subtle timer progress bar indicator at top */}
         <div className="absolute top-0 left-0 w-full h-1 bg-gray-100">

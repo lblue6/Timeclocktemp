@@ -64,7 +64,10 @@ export function formatToTimeInput(isoString?: string): string {
  * Computes the Monday-through-Sunday week boundaries ('YYYY-MM-DD') and a human-readable
  * short range label (e.g., 'Oct 19 – Oct 25') for any given 'YYYY-MM-DD' date string.
  */
-export function getWeekDateRange(dateStr?: string): {
+export function getWeekDateRange(
+  dateStr?: string,
+  locale: string = 'en-US'
+): {
   weekStart: string;
   weekEnd: string;
   weekLabel: string;
@@ -89,8 +92,8 @@ export function getWeekDateRange(dateStr?: string): {
   const weekStart = formatLocalDate(monday);
   const weekEnd = formatLocalDate(sunday);
 
-  const startFormatted = monday.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  const endFormatted = sunday.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const startFormatted = monday.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+  const endFormatted = sunday.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 
   return {
     weekStart,

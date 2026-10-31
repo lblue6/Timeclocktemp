@@ -23,6 +23,7 @@ interface PunchHistoryTableProps {
   employees: Employee[];
   isLoading: boolean;
   isDark?: boolean;
+  lastNameOrder?: boolean;
   onRefresh: () => void;
   onDeletePunch: (id: number) => void;
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
@@ -33,11 +34,13 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
   employees,
   isLoading,
   isDark = false,
+  lastNameOrder = false,
   onRefresh,
   onDeletePunch,
   onShowToast,
 }) => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const localeTag = language === 'es' ? 'es-ES' : language === 'fr' ? 'fr-FR' : 'en-US';
 
   // View Mode: 'all' | 'daily' | 'range'
   const [viewMode, setViewMode] = useState<'all' | 'daily' | 'range'>('daily');
@@ -111,7 +114,7 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
             }`}
           >
             <CalendarDays className="w-3.5 h-3.5" />
-            <span>Daily View</span>
+            <span>{t('daily_view')}</span>
           </button>
 
           <button
@@ -127,7 +130,7 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
             }`}
           >
             <Calendar className="w-3.5 h-3.5" />
-            <span>Date Range</span>
+            <span>{t('date_range')}</span>
           </button>
 
           <button
@@ -142,7 +145,7 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
                 : 'text-slate-600 hover:text-slate-900 font-semibold'
             }`}
           >
-            All Logs
+            {t('all_logs')}
           </button>
         </div>
 
@@ -155,7 +158,7 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
                   ? 'border-slate-700 bg-slate-700 hover:bg-slate-600 text-slate-200'
                   : 'border-slate-300 bg-white hover:bg-slate-100 text-slate-700 shadow-2xs'
               }`}
-              title="Previous Day"
+              title={t('previous_day')}
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -176,7 +179,7 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
                   ? 'border-slate-700 bg-slate-700 hover:bg-slate-600 text-slate-200'
                   : 'border-slate-300 bg-white hover:bg-slate-100 text-slate-700 shadow-2xs'
               }`}
-              title="Next Day"
+              title={t('next_day')}
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -189,7 +192,7 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
                   : 'bg-sky-50 border-sky-300 text-sky-700 hover:bg-sky-100 font-bold'
               }`}
             >
-              Today
+              {t('today')}
             </button>
           </div>
         ) : viewMode === 'range' ? (
@@ -198,17 +201,15 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              placeholder="From"
               className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
                 isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900 shadow-2xs'
               }`}
             />
-            <span className={isDark ? "text-slate-400 text-xs font-semibold" : "text-slate-600 text-xs font-bold"}>to</span>
+            <span className={isDark ? "text-slate-400 text-xs font-semibold" : "text-slate-600 text-xs font-bold"}>{t('date_to')}</span>
             <input
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              placeholder="To"
               className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
                 isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900 shadow-2xs'
               }`}
@@ -240,10 +241,10 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
                   : 'bg-white border border-slate-300 text-slate-800 shadow-2xs'
               }`}
             >
-              <option value="">All Employees (001 - 013)</option>
+              <option value="">{t('all_employees')} (001 - 013)</option>
               {employees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
-                  {emp.firstName} {emp.lastName} (Badge #{emp.badgeNumber})
+                  {lastNameOrder ? `${emp.lastName} ${emp.firstName}` : `${emp.firstName} ${emp.lastName}`} ({t('badge_short')} #{emp.badgeNumber})
                 </option>
               ))}
             </select>
@@ -253,7 +254,7 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
                 onClick={() => setSelectedEmployeeId('')}
                 className="text-xs text-rose-600 hover:text-rose-700 font-bold"
               >
-                Clear Filter
+                {t('clear_filter')}
               </button>
             )}
           </div>
@@ -331,7 +332,7 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
                 <tr>
                   <td colSpan={isEditMode ? 7 : 6} className="py-12 text-center">
                     <Clock className="w-12 h-12 text-slate-400 mx-auto mb-3 opacity-60" />
-                    <p className={`text-base font-bold ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>No punch records found for this criteria.</p>
+                    <p className={`text-base font-bold ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>{t('no_punches_found')}</p>
                   </td>
                 </tr>
               ) : (
@@ -413,14 +414,14 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
                               {punch.rawPunchedAt && Math.abs(new Date(punch.rawPunchedAt).getTime() - date.getTime()) >= 30000 && (
                                 <span
                                   className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-300 dark:border-sky-800 shadow-2xs"
-                                  title={`Actual punch: ${new Date(punch.rawPunchedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true })}`}
+                                  title={`${t('real_label')}: ${new Date(punch.rawPunchedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true })}`}
                                 >
-                                  Snapped (Real: {new Date(punch.rawPunchedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })})
+                                  {t('snapped_label')} ({t('real_label')}: {new Date(punch.rawPunchedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })})
                                 </span>
                               )}
                             </div>
                             <div className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500 font-semibold'}`}>
-                              {date.toLocaleDateString('en-US', {
+                              {date.toLocaleDateString(localeTag, {
                                 weekday: 'short',
                                 month: 'short',
                                 day: 'numeric',
@@ -433,7 +434,7 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
 
                       {/* Employee */}
                       <td className={`py-4 px-6 font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                        {punch.employeeName || 'Unknown Employee'}
+                        {punch.employeeName || t('unknown_employee')}
                       </td>
 
                       {/* Badge */}
@@ -484,7 +485,7 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
                                 : 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-800'
                             }`}
                           >
-                            {isPunchIn ? 'Sign In (Clock In)' : 'Sign Out (Clock Out)'}
+                            {isPunchIn ? t('sign_in') : t('sign_out')}
                           </span>
                         )}
                       </td>
@@ -496,7 +497,7 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
                             type="text"
                             value={editNotes}
                             onChange={(e) => setEditNotes(e.target.value)}
-                            placeholder="Add notes or reason for edit..."
+                            placeholder={t('edit_notes_placeholder')}
                             className={`w-full px-2.5 py-1.5 rounded-lg border text-xs focus:outline-none focus:ring-2 focus:ring-sky-500 ${
                               isDark
                                 ? 'bg-slate-700 border-slate-600 text-white'
@@ -504,7 +505,7 @@ export const PunchHistoryTable: React.FC<PunchHistoryTableProps> = ({
                             }`}
                           />
                         ) : (
-                          punch.notes || 'Terminal Kiosk'
+                          punch.notes || t('kiosk_mode')
                         )}
                       </td>
 

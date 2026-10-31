@@ -208,6 +208,23 @@ export interface PunchRoundingResult {
 }
 
 /**
+ * Determines whether the given Date, ISO timestamp, or 'YYYY-MM-DD' string falls on a Friday
+ * in the specified business timezone.
+ */
+export function isFridayInZone(
+  dateInput: Date | string,
+  timeZone: string = DEFAULT_TIMEZONE
+): boolean {
+  if (typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateInput.trim())) {
+    const [y, m, d] = dateInput.trim().split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d, 12, 0, 0)).getUTCDay() === 5;
+  }
+
+  const parts = getZonedDateParts(dateInput, timeZone);
+  return new Date(Date.UTC(parts.year, parts.month - 1, parts.day, 12, 0, 0)).getUTCDay() === 5;
+}
+
+/**
  * Determines whether the given Date, ISO timestamp, or 'YYYY-MM-DD' string falls on a Saturday
  * in the specified business timezone.
  */
@@ -230,11 +247,11 @@ export function isSaturdayInZone(
  *
  * Schedule Rules:
  * - Monday to Friday:
- *   - Shift Start: 06:00 (default), Early Grace: 10m, Late Grace: 5m -> 05:50 to 06:05 snaps to 06:00
- *   - Shift End: 16:30 (default), Early Grace: 5m, Late Grace: 10m -> 16:25 to 16:40 snaps to 16:30
+ *   - Shift Start: 06:00 (default), Early Arrival Window (up to 30m early), Late Grace: 5m -> snaps to 06:00
+ *   - Shift End: 16:30 (default), Early Grace: 5m, Late Departure Window (up to 30m after) -> snaps to 16:30
  * - Saturday:
- *   - Shift Start: 05:00 (default), Early Grace: 10m, Late Grace: 5m -> 04:50 to 05:05 snaps to 05:00
- *   - Shift End: 12:00 (default), Early Grace: 5m, Late Grace: 10m -> 11:55 to 12:10 snaps to 12:00
+ *   - Shift Start: 05:00 (default), Early Arrival Window (up to 30m early), Late Grace: 5m -> snaps to 05:00
+ *   - Shift End: 12:00 (default), Early Grace: 5m, Late Departure Window (up to 30m after) -> snaps to 12:00
  */
 export function applyPunchRounding(
   dateInput: Date | string,

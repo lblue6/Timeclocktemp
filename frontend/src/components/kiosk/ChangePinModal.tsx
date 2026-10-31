@@ -83,11 +83,21 @@ export const ChangePinModal: React.FC<ChangePinModalProps> = ({
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* Badge Number */}
           <div>
-            <label className="block text-sm font-semibold text-slate-700 mb-1.5">
+            <label
+              htmlFor="change-pin-badge"
+              className="block text-sm font-semibold text-slate-700 mb-1.5"
+            >
               {t('badge_number')}
             </label>
             <input
+              id="change-pin-badge"
+              name="badgeNumber"
               type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
               autoFocus={!initialBadge}
               value={badgeNumber}
               onChange={(e) => setBadgeNumber(e.target.value)}
@@ -99,12 +109,19 @@ export const ChangePinModal: React.FC<ChangePinModalProps> = ({
 
           {/* Current PIN */}
           <div>
-            <label className="block text-sm font-semibold text-slate-700 mb-1.5">
+            <label
+              htmlFor="change-pin-current"
+              className="block text-sm font-semibold text-slate-700 mb-1.5"
+            >
               {t('current_pin')}
             </label>
             <div className="relative">
               <input
+                id="change-pin-current"
+                name="currentPin"
                 type={showCurrentPin ? 'text' : 'password'}
+                inputMode="numeric"
+                autoComplete="current-password"
                 autoFocus={Boolean(initialBadge)}
                 value={currentPin}
                 onChange={(e) => setCurrentPin(e.target.value)}
@@ -116,6 +133,8 @@ export const ChangePinModal: React.FC<ChangePinModalProps> = ({
               <button
                 type="button"
                 tabIndex={-1}
+                aria-label={showCurrentPin ? 'Hide PIN' : 'Show PIN'}
+                aria-pressed={showCurrentPin}
                 onClick={() => setShowCurrentPin(!showCurrentPin)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-600 focus:outline-none transition-colors"
                 title={showCurrentPin ? 'Hide PIN' : 'Show PIN'}
@@ -127,12 +146,19 @@ export const ChangePinModal: React.FC<ChangePinModalProps> = ({
 
           {/* New PIN */}
           <div>
-            <label className="block text-sm font-semibold text-slate-700 mb-1.5">
+            <label
+              htmlFor="change-pin-new"
+              className="block text-sm font-semibold text-slate-700 mb-1.5"
+            >
               {t('new_pin')}
             </label>
             <div className="relative">
               <input
+                id="change-pin-new"
+                name="newPin"
                 type={showNewPin ? 'text' : 'password'}
+                inputMode="numeric"
+                autoComplete="new-password"
                 value={newPin}
                 onChange={(e) => setNewPin(e.target.value)}
                 className="kiosk-input pr-11"
@@ -143,6 +169,8 @@ export const ChangePinModal: React.FC<ChangePinModalProps> = ({
               <button
                 type="button"
                 tabIndex={-1}
+                aria-label={showNewPin ? 'Hide PIN' : 'Show PIN'}
+                aria-pressed={showNewPin}
                 onClick={() => setShowNewPin(!showNewPin)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-600 focus:outline-none transition-colors"
                 title={showNewPin ? 'Hide PIN' : 'Show PIN'}
@@ -154,12 +182,19 @@ export const ChangePinModal: React.FC<ChangePinModalProps> = ({
 
           {/* Verify PIN */}
           <div>
-            <label className="block text-sm font-semibold text-slate-700 mb-1.5">
+            <label
+              htmlFor="change-pin-verify"
+              className="block text-sm font-semibold text-slate-700 mb-1.5"
+            >
               {t('verify_pin')}
             </label>
             <div className="relative">
               <input
+                id="change-pin-verify"
+                name="verifyPin"
                 type={showVerifyPin ? 'text' : 'password'}
+                inputMode="numeric"
+                autoComplete="new-password"
                 value={verifyPin}
                 onChange={(e) => setVerifyPin(e.target.value)}
                 className="kiosk-input pr-11"
@@ -170,6 +205,8 @@ export const ChangePinModal: React.FC<ChangePinModalProps> = ({
               <button
                 type="button"
                 tabIndex={-1}
+                aria-label={showVerifyPin ? 'Hide PIN' : 'Show PIN'}
+                aria-pressed={showVerifyPin}
                 onClick={() => setShowVerifyPin(!showVerifyPin)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-gray-400 hover:text-gray-600 focus:outline-none transition-colors"
                 title={showVerifyPin ? 'Hide PIN' : 'Show PIN'}

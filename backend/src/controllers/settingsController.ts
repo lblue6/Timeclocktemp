@@ -33,6 +33,8 @@ export class SettingsController {
         signOutLateGraceMinutes,
         saturdayShiftStartTime,
         saturdayShiftEndTime,
+        csvHourRounder,
+        lastNameOrder,
       } = req.body;
 
       SettingsService.updateSettings({
@@ -51,6 +53,8 @@ export class SettingsController {
         signOutLateGraceMinutes: signOutLateGraceMinutes !== undefined ? parseInt(signOutLateGraceMinutes, 10) : undefined,
         saturdayShiftStartTime,
         saturdayShiftEndTime,
+        csvHourRounder: csvHourRounder !== undefined ? Boolean(csvHourRounder) : undefined,
+        lastNameOrder: lastNameOrder !== undefined ? Boolean(lastNameOrder) : undefined,
       });
 
       const updated = SettingsService.getSettings();

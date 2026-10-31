@@ -36,6 +36,8 @@ export class SettingsService {
       signOutLateGraceMinutes: parseInt(map.sign_out_late_grace_minutes || '10', 10),
       saturdayShiftStartTime: map.saturday_shift_start_time || '05:00',
       saturdayShiftEndTime: map.saturday_shift_end_time || '12:00',
+      csvHourRounder: map.csv_hour_rounder !== undefined ? map.csv_hour_rounder === '1' : true,
+      lastNameOrder: map.last_name_order === '1',
     };
   }
 
@@ -96,6 +98,12 @@ export class SettingsService {
     }
     if (settings.saturdayShiftEndTime !== undefined) {
       updateStmt.run('saturday_shift_end_time', settings.saturdayShiftEndTime.trim());
+    }
+    if (settings.csvHourRounder !== undefined) {
+      updateStmt.run('csv_hour_rounder', settings.csvHourRounder ? '1' : '0');
+    }
+    if (settings.lastNameOrder !== undefined) {
+      updateStmt.run('last_name_order', settings.lastNameOrder ? '1' : '0');
     }
   }
 

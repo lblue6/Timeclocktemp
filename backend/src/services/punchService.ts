@@ -19,6 +19,7 @@ import {
   getLocalDayRange,
   getWeekRange,
   getZonedDateParts,
+  isFridayInZone,
   isSaturdayInZone,
   applyPunchRounding,
   DEFAULT_TIMEZONE,
@@ -334,9 +335,14 @@ export class PunchService {
     limit?: number;
     offset?: number;
   }): PunchQueryResult {
+    const settings = SettingsService.getSettings();
+    const nameExpr = settings.lastNameOrder
+      ? `(e.last_name || ' ' || e.first_name)`
+      : `(e.first_name || ' ' || e.last_name)`;
+
     let query = `
       SELECT p.id, p.employee_id, p.badge_number, p.punch_type, p.punched_at, p.raw_punched_at, p.notes,
-             (e.first_name || ' ' || e.last_name) AS employee_name
+             ${nameExpr} AS employee_name
       FROM punches p
       JOIN employees e ON p.employee_id = e.id
       WHERE 1=1
@@ -430,10 +436,13 @@ export class PunchService {
     endDate?: string;
   }): TimecardReportResult {
     const settings = SettingsService.getSettings();
+    const nameExpr = settings.lastNameOrder
+      ? `(e.last_name || ' ' || e.first_name)`
+      : `(e.first_name || ' ' || e.last_name)`;
 
     let query = `
       SELECT p.id, p.employee_id, p.badge_number, p.punch_type, p.punched_at, p.notes,
-             (e.first_name || ' ' || e.last_name) AS employee_name
+             ${nameExpr} AS employee_name
       FROM punches p
       JOIN employees e ON p.employee_id = e.id
       WHERE 1=1
@@ -470,7 +479,7 @@ export class PunchService {
     // Also query shift_overrides matching the filter criteria
     let overrideQuery = `
       SELECT so.employee_id, so.shift_date, so.status, so.notes,
-             e.badge_number, (e.first_name || ' ' || e.last_name) AS employee_name
+             e.badge_number, ${nameExpr} AS employee_name
       FROM shift_overrides so
       JOIN employees e ON so.employee_id = e.id
       WHERE 1=1
@@ -562,8 +571,11 @@ export class PunchService {
     }
 
     if (datesToPopulateRoster.size > 0) {
+      const empNameExpr = settings.lastNameOrder
+        ? `(last_name || ' ' || first_name)`
+        : `(first_name || ' ' || last_name)`;
       let empQuery = `
-        SELECT id, badge_number, (first_name || ' ' || last_name) AS employee_name
+        SELECT id, badge_number, ${empNameExpr} AS employee_name
         FROM employees
         WHERE is_active = 1
       `;
@@ -714,7 +726,10 @@ export class PunchService {
 
   /**
    * Generates a CSV export of timecard shifts and hours worked for payroll processing,
-   * including both daily/period hours and Monday-Sunday weekly hours per employee.
+   * applying standard payroll rounding for all employees:
+   * - Regular Hours (Monday–Thursday): squared to 40 hours (10h/day standard)
+   * - Friday Overtime: squared to 10 hours
+   * - Saturday Overtime: squared to 7 hours
    */
   public static exportTimecardsCsv(filters: {
     employeeId?: number;
@@ -722,22 +737,111 @@ export class PunchService {
     startDate?: string;
     endDate?: string;
   }): string {
+    const settings = SettingsService.getSettings();
+    const useCsvRounder = settings.csvHourRounder !== false;
     const report = PunchService.getTimecards(filters);
     const allShiftsReport = PunchService.getTimecards({ employeeId: filters.employeeId });
 
-    const getEmpWeekHours = (employeeId: number, dateStr: string): { total: number; weekRangeLabel: string } => {
+    /**
+     * Rounds a single shift's worked hours to standard whole payroll hours when Csv Hour Rounder is enabled:
+     * - Saturday full shift (~6.0h to 8.5h) -> 7 hours
+     * - Mon–Fri full shift (~9.0h to 11.5h) -> 10 hours
+     * - Partial shifts -> rounded to nearest whole hour
+     */
+    const getStandardRoundedShiftHours = (hoursWorked: number, dateStr: string): number => {
+      if (!hoursWorked || hoursWorked <= 0) return 0;
+      if (!useCsvRounder) {
+        return parseFloat(hoursWorked.toFixed(2));
+      }
+      const isSat = isSaturdayInZone(dateStr, DEFAULT_TIMEZONE);
+      if (isSat && hoursWorked >= 6.0 && hoursWorked <= 8.5) {
+        return 7;
+      }
+      if (!isSat && hoursWorked >= 9.0 && hoursWorked <= 11.5) {
+        return 10;
+      }
+      return Math.round(hoursWorked);
+    };
+
+    /**
+     * Computes an employee's weekly breakdown (Monday through Sunday).
+     * When Csv Hour Rounder is active:
+     * - regularHours: Monday–Thursday regular hours, squared/capped at 40h (e.g. 42.11h -> 40h)
+     * - fridayOtHours: Friday overtime hours, squared to 10h for a standard Friday shift
+     * - saturdayOtHours: Saturday overtime hours, squared to 7h for a standard Saturday shift
+     */
+    const getEmpWeekBreakdown = (
+      employeeId: number,
+      dateStr: string
+    ): {
+      regularHours: number;
+      fridayOtHours: number;
+      saturdayOtHours: number;
+      totalOtHours: number;
+      totalWeekHours: number;
+      weekRangeLabel: string;
+    } => {
       const { weekStart, weekEnd } = getWeekRange(dateStr);
-      let sum = 0;
+      let rawMonThuSum = 0;
+      let roundedMonThuSum = 0;
+      let fridayHours = 0;
+      let saturdayHours = 0;
+
       for (const sh of allShiftsReport.shifts) {
         if (sh.employeeId === employeeId && sh.date >= weekStart && sh.date <= weekEnd) {
-          sum += sh.hoursWorked || 0;
+          const hrs = sh.hoursWorked || 0;
+          if (hrs <= 0) continue;
+
+          const shiftHrs = getStandardRoundedShiftHours(hrs, sh.date);
+          if (isSaturdayInZone(sh.date, DEFAULT_TIMEZONE)) {
+            saturdayHours += shiftHrs;
+          } else if (isFridayInZone(sh.date, DEFAULT_TIMEZONE)) {
+            fridayHours += shiftHrs;
+          } else {
+            rawMonThuSum += hrs;
+            roundedMonThuSum += shiftHrs;
+          }
         }
       }
+
+      if (!useCsvRounder) {
+        const regularHours = parseFloat(Math.min(40, rawMonThuSum).toFixed(2));
+        const extraMonThuOt = Math.max(0, rawMonThuSum - 40);
+        const fridayOtHours = parseFloat((fridayHours + extraMonThuOt).toFixed(2));
+        const saturdayOtHours = parseFloat(saturdayHours.toFixed(2));
+        const totalOtHours = parseFloat((fridayOtHours + saturdayOtHours).toFixed(2));
+        const totalWeekHours = parseFloat((regularHours + totalOtHours).toFixed(2));
+        return {
+          regularHours,
+          fridayOtHours,
+          saturdayOtHours,
+          totalOtHours,
+          totalWeekHours,
+          weekRangeLabel: `${weekStart} to ${weekEnd}`,
+        };
+      }
+
+      // Square Monday–Thursday regular hours to 40h whenever the employee completed the 40h regular schedule
+      // (e.g. if unrounded minutes produced 42.11h, it squares cleanly to 40 regular hours)
+      const regularHours =
+        rawMonThuSum >= 38 || roundedMonThuSum >= 40 ? 40 : Math.min(40, Math.round(roundedMonThuSum));
+      const fridayOtHours = fridayHours >= 9 && fridayHours <= 11 ? 10 : Math.round(fridayHours);
+      const saturdayOtHours = saturdayHours >= 6 && saturdayHours <= 8 ? 7 : Math.round(saturdayHours);
+      const totalOtHours = fridayOtHours + saturdayOtHours;
+      const totalWeekHours = regularHours + totalOtHours;
+
       return {
-        total: parseFloat(sum.toFixed(2)),
+        regularHours,
+        fridayOtHours,
+        saturdayOtHours,
+        totalOtHours,
+        totalWeekHours,
         weekRangeLabel: `${weekStart} to ${weekEnd}`,
       };
     };
+
+    const formatCsvNum = (val: number): string =>
+      useCsvRounder ? String(Math.round(val)) : val.toFixed(2);
 
     const statusLabels: Record<ShiftStatus, string> = {
       IN_PROGRESS: 'Working',
@@ -754,6 +858,8 @@ export class PunchService {
       'Sign In (Clock In)',
       'Sign Out (Clock Out)',
       'Hours Worked',
+      'Regular Hours',
+      'Overtime Hours',
       'Week Hours (Mon-Sun)',
       'Week Period',
       'Status',
@@ -780,7 +886,13 @@ export class PunchService {
         ? 'N/A'
         : 'Working (In Progress)';
 
-      const empWeek = getEmpWeekHours(s.employeeId, s.date);
+      const roundedDayHours = getStandardRoundedShiftHours(s.hoursWorked, s.date);
+      const isFri = isFridayInZone(s.date, DEFAULT_TIMEZONE);
+      const isSat = isSaturdayInZone(s.date, DEFAULT_TIMEZONE);
+      const dayRegularHours = isFri || isSat ? 0 : Math.min(10, roundedDayHours);
+      const dayOvertimeHours = isFri || isSat ? roundedDayHours : Math.max(0, roundedDayHours - 10);
+
+      const empWeek = getEmpWeekBreakdown(s.employeeId, s.date);
 
       return [
         `"${s.employeeName.replace(/"/g, '""')}"`,
@@ -788,34 +900,49 @@ export class PunchService {
         `"${s.date}"`,
         `"${inStr}"`,
         `"${outStr}"`,
-        s.hoursWorked.toFixed(2),
-        empWeek.total.toFixed(2),
+        formatCsvNum(roundedDayHours),
+        formatCsvNum(dayRegularHours),
+        formatCsvNum(dayOvertimeHours),
+        formatCsvNum(empWeek.totalWeekHours),
         `"${empWeek.weekRangeLabel}"`,
         statusLabels[s.status] || s.status,
         `"${(s.notes || '').replace(/"/g, '""')}"`,
       ];
     });
 
-    // Build per-employee independent summary (Daily/Period Hours & Weekly Hours)
+    // Build per-employee standardized payroll summary (Regular 40h, Friday OT 10h, Saturday OT 7h, Total Week Hours)
     const refDateForWeek = filters.date || filters.startDate || formatLocalDate(new Date());
     const refWeek = getWeekRange(refDateForWeek);
     const employeeSummaryMap = new Map<
       number,
-      { employeeName: string; badgeNumber: string; periodHours: number; weekHours: number }
+      {
+        employeeName: string;
+        badgeNumber: string;
+        periodHours: number;
+        regularHours: number;
+        fridayOtHours: number;
+        saturdayOtHours: number;
+        totalOtHours: number;
+        weekHours: number;
+      }
     >();
 
     for (const s of report.shifts) {
       if (!employeeSummaryMap.has(s.employeeId)) {
-        const empWeek = getEmpWeekHours(s.employeeId, refDateForWeek);
+        const empWeek = getEmpWeekBreakdown(s.employeeId, refDateForWeek);
         employeeSummaryMap.set(s.employeeId, {
           employeeName: s.employeeName,
           badgeNumber: s.badgeNumber,
           periodHours: 0,
-          weekHours: empWeek.total,
+          regularHours: empWeek.regularHours,
+          fridayOtHours: empWeek.fridayOtHours,
+          saturdayOtHours: empWeek.saturdayOtHours,
+          totalOtHours: empWeek.totalOtHours,
+          weekHours: empWeek.totalWeekHours,
         });
       }
       const entry = employeeSummaryMap.get(s.employeeId)!;
-      entry.periodHours += s.hoursWorked || 0;
+      entry.periodHours += getStandardRoundedShiftHours(s.hoursWorked || 0, s.date);
     }
 
     const sortedSummaries = Array.from(employeeSummaryMap.values()).sort((a, b) =>
@@ -823,25 +950,48 @@ export class PunchService {
     );
 
     let totalPeriodAll = 0;
+    let totalRegularAll = 0;
+    let totalFridayOtAll = 0;
+    let totalSaturdayOtAll = 0;
+    let totalOtAll = 0;
     let totalWeekAll = 0;
 
     const summaryLines: string[] = [
       '',
-      '"=== SUMMARY BY EMPLOYEE (DAILY / PERIOD & WEEKLY TOTALS) ==="',
-      ['Employee Name', 'Badge Number', 'Selected Day / Period Hours', 'Week Hours (Mon-Sun)', 'Reference Week'].join(
-        ','
-      ),
+      useCsvRounder
+        ? '"=== SUMMARY BY EMPLOYEE (STANDARD PAYROLL ROUNDING: 40H REGULAR / 10H FRI OT / 7H SAT OT) ==="'
+        : '"=== SUMMARY BY EMPLOYEE (EXACT UNROUNDED HOURS) ==="',
+      [
+        'Employee Name',
+        'Badge Number',
+        'Selected Day / Period Hours',
+        'Regular Hours (Standard 40h)',
+        'Friday Overtime (Standard 10h)',
+        'Saturday Overtime (Standard 7h)',
+        'Total Overtime Hours',
+        'Week Hours (Mon-Sun)',
+        'Reference Week',
+      ].join(','),
     ];
 
     for (const item of sortedSummaries) {
       totalPeriodAll += item.periodHours;
+      totalRegularAll += item.regularHours;
+      totalFridayOtAll += item.fridayOtHours;
+      totalSaturdayOtAll += item.saturdayOtHours;
+      totalOtAll += item.totalOtHours;
       totalWeekAll += item.weekHours;
+
       summaryLines.push(
         [
           `"${item.employeeName.replace(/"/g, '""')}"`,
           `"${item.badgeNumber}"`,
-          item.periodHours.toFixed(2),
-          item.weekHours.toFixed(2),
+          formatCsvNum(item.periodHours),
+          formatCsvNum(item.regularHours),
+          formatCsvNum(item.fridayOtHours),
+          formatCsvNum(item.saturdayOtHours),
+          formatCsvNum(item.totalOtHours),
+          formatCsvNum(item.weekHours),
           `"${refWeek.weekStart} to ${refWeek.weekEnd}"`,
         ].join(',')
       );
@@ -851,8 +1001,12 @@ export class PunchService {
       [
         '"TOTAL (ALL LISTED EMPLOYEES)"',
         '""',
-        totalPeriodAll.toFixed(2),
-        totalWeekAll.toFixed(2),
+        formatCsvNum(totalPeriodAll),
+        formatCsvNum(totalRegularAll),
+        formatCsvNum(totalFridayOtAll),
+        formatCsvNum(totalSaturdayOtAll),
+        formatCsvNum(totalOtAll),
+        formatCsvNum(totalWeekAll),
         `"${refWeek.weekStart} to ${refWeek.weekEnd}"`,
       ].join(',')
     );

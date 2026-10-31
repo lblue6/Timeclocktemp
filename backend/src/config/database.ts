@@ -12,9 +12,25 @@ if (!fs.existsSync(dataDir)) {
 const dbPath = path.join(dataDir, 'timeclock.sqlite');
 export const db = new Database(dbPath);
 
-// Enable Foreign Keys and WAL mode for high concurrency and performance
+// Enable Foreign Keys, WAL mode, and FULL synchronous durability for Fly.io volume persistence
 db.pragma('journal_mode = WAL');
+db.pragma('synchronous = FULL');
 db.pragma('foreign_keys = ON');
+
+/**
+ * Checkpoints the Write-Ahead Log (WAL) and closes the SQLite connection cleanly
+ * before container shutdown (e.g., when Fly.io auto-stops the machine at night).
+ */
+export function closeDatabase(): void {
+  try {
+    if (db.open) {
+      db.pragma('wal_checkpoint(TRUNCATE)');
+      db.close();
+    }
+  } catch (err) {
+    console.error('Error closing SQLite database during shutdown:', err);
+  }
+}
 
 /**
  * Initializes the database tables, indices, and seeds real employee roster.
@@ -142,6 +158,8 @@ function seedDefaultSettings(): void {
     sign_out_late_grace_minutes: '10',
     saturday_shift_start_time: '05:00',
     saturday_shift_end_time: '12:00',
+    csv_hour_rounder: '1',
+    last_name_order: '0',
   };
 
   for (const [key, value] of Object.entries(defaults)) {
@@ -153,9 +171,32 @@ function seedDefaultSettings(): void {
 }
 
 /**
- * Seeds the 13 real employees from the SURESTAFF Temporary Employee Sign-In Sheet (Badges 001 to 013).
+ * Seeds the initial 13 employees from the SURESTAFF Temporary Employee Sign-In Sheet (Badges 001 to 013).
+ *
+ * Executed idempotently ONLY once on a fresh database initialization so that subsequent
+ * administrative changes (badge updates, deactivations, or newly added employees)
+ * persist permanently across container restarts and deployments.
  */
 export function seedSureStaffEmployees(): void {
+  const seedFlagKey = 'initial_roster_seeded';
+  const seedFlag = db
+    .prepare('SELECT value FROM settings WHERE key = ?')
+    .get(seedFlagKey) as { value: string } | undefined;
+
+  if (seedFlag?.value === '1') {
+    return;
+  }
+
+  const existingCount = db
+    .prepare('SELECT COUNT(*) as count FROM employees')
+    .get() as { count: number };
+
+  // If employees already exist in the database, mark roster as seeded and preserve existing data
+  if (existingCount.count > 0) {
+    db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(seedFlagKey, '1');
+    return;
+  }
+
   const realEmployees = [
     { badge: '001', first: 'Gilberto', last: 'Arellano' },
     { badge: '002', first: 'Deynier', last: 'Garcias' },
@@ -174,28 +215,17 @@ export function seedSureStaffEmployees(): void {
 
   const defaultPinHash = bcrypt.hashSync('1234', 10);
 
-  const checkEmp = db.prepare('SELECT id FROM employees WHERE badge_number = ?');
   const insertEmp = db.prepare(`
-    INSERT INTO employees (badge_number, pin_hash, first_name, last_name, department, role, is_active)
-    VALUES (?, ?, ?, ?, ?, ?, 1)
-  `);
-  const updateEmp = db.prepare(`
-    UPDATE employees
-    SET first_name = ?, last_name = ?, is_active = 1
-    WHERE badge_number = ?
+    INSERT OR IGNORE INTO employees (badge_number, pin_hash, first_name, last_name, department, role, is_active)
+    VALUES (?, ?, ?, ?, 'Temporary Staff', 'Production Worker', 1)
   `);
 
-  // Sync / update all 13 employees
-  for (const emp of realEmployees) {
-    const existing = checkEmp.get(emp.badge) as { id: number } | undefined;
-    if (existing) {
-      updateEmp.run(emp.first, emp.last, emp.badge);
-    } else {
-      insertEmp.run(emp.badge, defaultPinHash, emp.first, emp.last, 'Temporary Staff', 'Production Worker');
+  const seedTransaction = db.transaction(() => {
+    for (const emp of realEmployees) {
+      insertEmp.run(emp.badge, defaultPinHash, emp.first, emp.last);
     }
-  }
+    db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(seedFlagKey, '1');
+  });
 
-  // Remove any legacy employees with badges outside 001-013
-  const validBadges = realEmployees.map((e) => `'${e.badge}'`).join(',');
-  db.prepare(`DELETE FROM employees WHERE badge_number NOT IN (${validBadges})`).run();
+  seedTransaction();
 }

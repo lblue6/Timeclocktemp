@@ -69,4 +69,22 @@ export class SSEService {
       }
     }, 25000);
   }
+
+  /**
+   * Gracefully closes all active SSE streams during server shutdown.
+   */
+  public static closeAllClients(): void {
+    if (SSEService.heartbeatInterval) {
+      clearInterval(SSEService.heartbeatInterval);
+      SSEService.heartbeatInterval = null;
+    }
+    for (const client of SSEService.clients) {
+      try {
+        client.end();
+      } catch {
+        // Ignore already closed streams
+      }
+    }
+    SSEService.clients.clear();
+  }
 }

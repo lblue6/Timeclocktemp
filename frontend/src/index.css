@@ -12,8 +12,53 @@
 
 @layer base {
   body {
-    @apply bg-[#2A2E35] text-slate-800 antialiased font-sans;
+    @apply bg-[#2A2E35] text-slate-800 antialiased font-sans cursor-default select-none;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  /* All static, non-editable typography and layout elements must display the standard arrow cursor */
+  h1, h2, h3, h4, h5, h6, p, span, label, th, td, li, dt, dd, blockquote, figcaption {
+    cursor: default;
+  }
+
+  /* Editable text inputs and textareas exclusively display the I-beam text cursor and allow text selection */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="date"]):not([type="time"]):not([type="datetime-local"]):not(:disabled):not([readonly]),
+  textarea:not(:disabled):not([readonly]),
+  [contenteditable="true"] {
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  /* Interactive controls display the pointer hand cursor, and their inner text/icons inherit it */
+  button:not(:disabled),
+  a,
+  select:not(:disabled),
+  [role="button"]:not(:disabled),
+  [role="switch"]:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  input[type="date"]:not(:disabled),
+  input[type="time"]:not(:disabled),
+  input[type="datetime-local"]:not(:disabled),
+  label.cursor-pointer {
+    cursor: pointer;
+  }
+
+  button:not(:disabled) *,
+  a *,
+  [role="button"]:not(:disabled) *,
+  [role="switch"]:not(:disabled) *,
+  label.cursor-pointer * {
+    cursor: inherit;
+  }
+
+  /* Disabled controls clearly indicate non-interactivity */
+  input:disabled,
+  textarea:disabled,
+  select:disabled,
+  button:disabled {
+    cursor: not-allowed;
   }
 
   input, select, button {
@@ -35,8 +80,9 @@
   @apply bg-white rounded-lg shadow-2xl p-8 sm:p-10 w-full max-w-md mx-auto;
 }
 
+/* Custom kiosk input with blue border and elevated blue drop-shadow on focus */
 .kiosk-input {
-  @apply w-full px-4 py-3 bg-white border border-[#B0D5EC] rounded-[6px] text-gray-800 text-lg focus:outline-none focus:ring-2 focus:ring-[#00A3FF] focus:border-transparent transition-all placeholder:text-gray-400;
+  @apply w-full px-4 py-3 bg-white border border-[#B0D5EC] rounded-[6px] text-gray-800 text-lg transition-all duration-200 ease-out placeholder:text-gray-400 focus:outline-none focus:border-[#00A3FF] focus:ring-0 focus:shadow-input-focus;
 }
 
 .kiosk-button {
@@ -75,4 +121,84 @@
 .custom-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: rgba(156, 163, 175, 0.35) transparent;
+}
+
+/* ============================================================================
+ * Uiverse-inspired Toggle Switch adapted for Light & Dark App Themes
+ * ============================================================================ */
+.toggle-checkbox-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.toggleSwitch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 50px;
+  height: 17px;
+  background-color: #cbd5e1; /* slate-300 in Light theme */
+  border-radius: 20px;
+  cursor: pointer;
+  transition-duration: 0.2s;
+  flex-shrink: 0;
+}
+
+:root.dark .toggleSwitch,
+.dark .toggleSwitch {
+  background-color: rgb(82, 82, 82);
+}
+
+.toggleSwitch::after {
+  content: "";
+  position: absolute;
+  height: 22px;
+  width: 22px;
+  left: 0px;
+  background-color: #ffffff;
+  border-radius: 50%;
+  transition-duration: 0.2s;
+  border: 2px solid #94a3b8; /* slate-400 */
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
+}
+
+:root.dark .toggleSwitch::after,
+.dark .toggleSwitch::after {
+  background-color: rgb(41, 41, 41);
+  border: 2px solid rgb(82, 82, 82);
+}
+
+.toggle-checkbox-input:checked + .toggleSwitch::after {
+  transform: translateX(28px);
+  transition-duration: 0.2s;
+  border: 2px solid #0284c7; /* sky-600 */
+}
+
+:root.dark .toggle-checkbox-input:checked + .toggleSwitch::after,
+.dark .toggle-checkbox-input:checked + .toggleSwitch::after {
+  border: 2px solid #38bdf8; /* sky-400 */
+}
+
+/* Switch background change when active */
+.toggle-checkbox-input:checked + .toggleSwitch {
+  background-color: #0ea5e9; /* sky-500 */
+  transition-duration: 0.2s;
+}
+
+:root.dark .toggle-checkbox-input:checked + .toggleSwitch,
+.dark .toggle-checkbox-input:checked + .toggleSwitch {
+  background-color: #0284c7; /* sky-600 */
+}
+
+.toggle-checkbox-input:focus-visible + .toggleSwitch {
+  outline: 2px solid #0ea5e9;
+  outline-offset: 3px;
 }

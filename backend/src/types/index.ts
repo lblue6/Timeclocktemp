@@ -166,4 +166,6 @@ export interface SystemSettings {
   signOutLateGraceMinutes: number;
   saturdayShiftStartTime: string;
   saturdayShiftEndTime: string;
+  csvHourRounder: boolean;
+  lastNameOrder: boolean;
 }

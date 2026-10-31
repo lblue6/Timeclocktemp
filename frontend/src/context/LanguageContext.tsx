@@ -24,6 +24,11 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return saved && ['en', 'es', 'fr'].includes(saved) ? saved : 'en';
   });
 
+  // Synchronize the root <html lang="..."> attribute for screen readers and assistive technologies
+  React.useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
   const setLanguage = (lang: SupportedLanguage) => {
     setLanguageState(lang);
     localStorage.setItem('timeclock_language', lang);

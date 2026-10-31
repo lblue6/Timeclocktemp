@@ -116,6 +116,8 @@ export interface SystemSettings {
   signOutLateGraceMinutes: number;
   saturdayShiftStartTime?: string;
   saturdayShiftEndTime?: string;
+  csvHourRounder?: boolean;
+  lastNameOrder?: boolean;
 }
 
 export type SupportedLanguage = 'en' | 'es' | 'fr';

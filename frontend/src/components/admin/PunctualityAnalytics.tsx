@@ -275,6 +275,7 @@ const SolidPieChart: React.FC<{
 export const PunctualityAnalytics: React.FC<PunctualityAnalyticsProps> = ({
   shifts,
   employees,
+  settings,
   isDark = false,
 }) => {
   const { t, language } = useLanguage();
@@ -524,7 +525,9 @@ export const PunctualityAnalytics: React.FC<PunctualityAnalyticsProps> = ({
         employeeId: emp.id,
         firstName: emp.firstName,
         lastName: emp.lastName,
-        employeeName: `${emp.firstName} ${emp.lastName}`,
+        employeeName: settings?.lastNameOrder
+          ? `${emp.lastName} ${emp.firstName}`
+          : `${emp.firstName} ${emp.lastName}`,
         badgeNumber: emp.badgeNumber,
         totalHours: parseFloat(totalHours.toFixed(1)),
         monFriHours: parseFloat(monFriHours.toFixed(1)),
@@ -545,7 +548,7 @@ export const PunctualityAnalytics: React.FC<PunctualityAnalyticsProps> = ({
         weekdayMap,
       };
     });
-  }, [employees, periodDates, shiftLookup, todayDateStr, activePlantDates]);
+  }, [employees, periodDates, shiftLookup, todayDateStr, activePlantDates, settings?.lastNameOrder]);
 
   // Currently selected single employee metric (null when viewing All Employees)
   const selectedEmpMetric = useMemo(() => {
@@ -849,7 +852,7 @@ export const PunctualityAnalytics: React.FC<PunctualityAnalyticsProps> = ({
             <option value="">{t('all_employees')} (001–013)</option>
             {employees.map((emp) => (
               <option key={emp.id} value={emp.id}>
-                #{emp.badgeNumber} — {emp.firstName} {emp.lastName}
+                #{emp.badgeNumber} — {settings?.lastNameOrder ? `${emp.lastName} ${emp.firstName}` : `${emp.firstName} ${emp.lastName}`}
               </option>
             ))}
           </select>
@@ -919,7 +922,7 @@ export const PunctualityAnalytics: React.FC<PunctualityAnalyticsProps> = ({
               </div>
               <h4 className="text-lg font-extrabold mt-1 truncate">
                 {selectedEmpMetric.absencesOff === 0
-                  ? '0 Off'
+                  ? `0 ${t('status_off')}`
                   : `${selectedEmpMetric.absencesOff} ${t('status_off')}`}
               </h4>
               <span
@@ -959,7 +962,7 @@ export const PunctualityAnalytics: React.FC<PunctualityAnalyticsProps> = ({
                   isDark ? 'bg-slate-700 text-slate-300' : 'bg-slate-100 text-slate-700'
                 }`}
               >
-                {selectedEmpMetric.baseRegularHours}h Reg + {selectedEmpMetric.mandatoryOtHours}h OT
+                {selectedEmpMetric.baseRegularHours}h {t('reg_short')} + {selectedEmpMetric.mandatoryOtHours}h {t('ot_short')}
               </span>
             </div>
             <CircularRingGauge
@@ -995,7 +998,7 @@ export const PunctualityAnalytics: React.FC<PunctualityAnalyticsProps> = ({
                     isDark ? 'bg-slate-700 text-slate-300' : 'bg-slate-100 text-slate-700'
                   }`}
                 >
-                  Badge #{winners.mostPunctual.badgeNumber}
+                  {t('badge_short')} #{winners.mostPunctual.badgeNumber}
                 </span>
               </div>
               <CircularRingGauge
@@ -1028,7 +1031,7 @@ export const PunctualityAnalytics: React.FC<PunctualityAnalyticsProps> = ({
                     isDark ? 'bg-slate-700 text-slate-300' : 'bg-slate-100 text-slate-700'
                   }`}
                 >
-                  Badge #{winners.leastAbsences.badgeNumber} • {winners.leastAbsences.absencesOff}{' '}
+                  {t('badge_short')} #{winners.leastAbsences.badgeNumber} • {winners.leastAbsences.absencesOff}{' '}
                   {t('status_off')}
                 </span>
               </div>
@@ -1062,7 +1065,7 @@ export const PunctualityAnalytics: React.FC<PunctualityAnalyticsProps> = ({
                     isDark ? 'bg-slate-700 text-slate-300' : 'bg-slate-100 text-slate-700'
                   }`}
                 >
-                  Badge #{winners.mostHours.badgeNumber} • {winners.mostHours.totalHours}h /{' '}
+                  {t('badge_short')} #{winners.mostHours.badgeNumber} • {winners.mostHours.totalHours}h /{' '}
                   {MANDATORY_WEEKLY_HOURS}h
                 </span>
               </div>
@@ -1207,7 +1210,7 @@ export const PunctualityAnalytics: React.FC<PunctualityAnalyticsProps> = ({
                           {dayRecord.hours > 0
                             ? `${dayRecord.hours}h`
                             : dayRecord.status === 'OFF'
-                            ? 'Off'
+                            ? t('status_off')
                             : '--'}
                         </text>
                         <text
@@ -1314,7 +1317,7 @@ export const PunctualityAnalytics: React.FC<PunctualityAnalyticsProps> = ({
                           fontSize="10"
                           fontWeight="800"
                         >
-                          50h Goal
+                          {t('goal_50h_short')}
                         </text>
                       </g>
                     );
@@ -1598,7 +1601,7 @@ export const PunctualityAnalytics: React.FC<PunctualityAnalyticsProps> = ({
                       }}
                       className="h-full flex items-center justify-center text-[10px] font-extrabold text-white transition-all duration-500"
                     >
-                      {selectedEmpMetric.baseRegularHours}h Reg
+                      {selectedEmpMetric.baseRegularHours}h {t('reg_short')}
                     </div>
                   )}
                   {selectedEmpMetric.mandatoryOtHours > 0 && (
@@ -1612,7 +1615,7 @@ export const PunctualityAnalytics: React.FC<PunctualityAnalyticsProps> = ({
                       }}
                       className="h-full flex items-center justify-center text-[10px] font-extrabold text-white transition-all duration-500"
                     >
-                      +{selectedEmpMetric.mandatoryOtHours}h OT
+                      +{selectedEmpMetric.mandatoryOtHours}h {t('ot_short')}
                     </div>
                   )}
                   {selectedEmpMetric.saturdayHours > 0 && (
@@ -1623,7 +1626,7 @@ export const PunctualityAnalytics: React.FC<PunctualityAnalyticsProps> = ({
                       }}
                       className="h-full flex items-center justify-center text-[10px] font-extrabold text-slate-900 transition-all duration-500"
                     >
-                      +{selectedEmpMetric.saturdayHours}h Sat
+                      +{selectedEmpMetric.saturdayHours}h {t('sat_short')}
                     </div>
                   )}
                 </div>

@@ -46,23 +46,26 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
   const [currentDateTime, setCurrentDateTime] = useState<string>('');
 
   useEffect(() => {
+    const localeTag = language === 'es' ? 'es-ES' : language === 'fr' ? 'fr-FR' : 'en-US';
     const updateTime = () => {
       const now = new Date();
-      const weekday = now.toLocaleDateString('en-US', { weekday: 'short' });
-      const month = now.toLocaleDateString('en-US', { month: 'short' });
+      const weekday = now.toLocaleDateString(localeTag, { weekday: 'short' });
+      const month = now.toLocaleDateString(localeTag, { month: 'short' });
       const day = now.getDate();
       const timeStr = now.toLocaleTimeString('en-US', {
         hour: 'numeric',
         minute: '2-digit',
         hour12: true,
       });
-      setCurrentDateTime(`${weekday}, ${month} ${day} ${timeStr}`);
+      const capWeekday = weekday.charAt(0).toUpperCase() + weekday.slice(1);
+      const capMonth = month.charAt(0).toUpperCase() + month.slice(1);
+      setCurrentDateTime(`${capWeekday}, ${capMonth} ${day} ${timeStr}`);
     };
 
     updateTime();
     const timer = setInterval(updateTime, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [language]);
 
   // Auto-dismiss alert notification after 5 seconds AND clear inputs
   useEffect(() => {
@@ -136,7 +139,7 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
           </h1>
 
           <p className="text-sm sm:text-base text-slate-600 font-semibold tracking-wide mt-1">
-            Temporary Employee
+            {t('temporary_employee')}
           </p>
 
           <p className="text-sm sm:text-base text-slate-500 font-medium mt-1">
@@ -148,20 +151,30 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
         <form onSubmit={handlePunch} className="space-y-4">
           {/* Badge Number Field */}
           <div>
-            <label className="block text-slate-700 text-sm font-semibold mb-1.5 text-left">
+            <label
+              htmlFor="kiosk-badge-number"
+              className="block text-slate-700 text-sm font-semibold mb-1.5 text-left"
+            >
               {t('badge_number')}
             </label>
             <input
+              id="kiosk-badge-number"
+              name="badgeNumber"
               ref={badgeInputRef}
               type="text"
               inputMode="numeric"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
               autoFocus
               value={badgeNumber}
               onChange={(e) => {
                 setBadgeNumber(e.target.value);
                 if (error) setError(null);
               }}
-              className="w-full px-3.5 py-2.5 bg-white border border-[#B0D5EC] rounded-md text-slate-900 text-base focus:outline-none focus:ring-2 focus:ring-[#00A3FF] focus:border-transparent transition-all"
+              // Applies active blue border and diffused blue drop-shadow when focused for typing
+              className="w-full px-3.5 py-2.5 bg-white border border-[#B0D5EC] rounded-md text-slate-900 text-base transition-all duration-200 ease-out focus:outline-none focus:border-[#00A3FF] focus:ring-0 focus:shadow-input-focus"
               disabled={isLoading}
               required
             />
@@ -169,26 +182,35 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
 
           {/* PIN Number Field with Eye Show/Hide Toggle */}
           <div>
-            <label className="block text-slate-700 text-sm font-semibold mb-1.5 text-left">
+            <label
+              htmlFor="kiosk-pin-number"
+              className="block text-slate-700 text-sm font-semibold mb-1.5 text-left"
+            >
               {t('pin_number')}
             </label>
             <div className="relative">
               <input
+                id="kiosk-pin-number"
+                name="pin"
                 type={showPin ? 'text' : 'password'}
                 inputMode="numeric"
+                autoComplete="current-password"
                 maxLength={10}
                 value={pin}
                 onChange={(e) => {
                   setPin(e.target.value);
                   if (error) setError(null);
                 }}
-                className="w-full px-3.5 py-2.5 bg-white border border-[#B0D5EC] rounded-md text-slate-900 text-base focus:outline-none focus:ring-2 focus:ring-[#00A3FF] focus:border-transparent transition-all pr-10"
+                // Applies active blue border and diffused blue drop-shadow when focused for typing
+                className="w-full px-3.5 py-2.5 bg-white border border-[#B0D5EC] rounded-md text-slate-900 text-base transition-all duration-200 ease-out focus:outline-none focus:border-[#00A3FF] focus:ring-0 focus:shadow-input-focus pr-10"
                 disabled={isLoading}
                 required
               />
               <button
                 type="button"
                 onClick={() => setShowPin(!showPin)}
+                aria-label={showPin ? 'Hide PIN' : 'Show PIN'}
+                aria-pressed={showPin}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-600 focus:outline-none"
                 title={showPin ? 'Hide PIN' : 'Show PIN'}
               >
@@ -199,17 +221,22 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
 
           {/* Localized Language Selector (Language / Idioma / Langue) */}
           <div>
-            <label className="block text-slate-700 text-sm font-semibold mb-1.5 text-left">
+            <label
+              htmlFor="kiosk-language-select"
+              className="block text-slate-700 text-sm font-semibold mb-1.5 text-left"
+            >
               {t('language_label')}
             </label>
             <div className="relative">
               <select
+                id="kiosk-language-select"
+                name="language"
                 value={language}
                 onChange={(e) => {
                   setLanguage(e.target.value as SupportedLanguage);
                   if (error) setError(null);
                 }}
-                className="w-full px-3.5 py-2.5 bg-white border border-[#B0D5EC] rounded-md text-slate-800 text-base appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#00A3FF] focus:border-transparent pr-10 font-medium"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#B0D5EC] rounded-md text-slate-800 text-base appearance-none cursor-pointer transition-all duration-200 ease-out focus:outline-none focus:border-[#00A3FF] focus:ring-0 focus:shadow-input-focus pr-10 font-medium"
                 disabled={isLoading}
               >
                 <option value="en">English</option>
@@ -261,10 +288,10 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
         <button
           onClick={onOpenAdmin}
           className="fixed top-4 right-4 z-20 p-2.5 rounded-full bg-slate-700/60 hover:bg-slate-700 text-slate-300 hover:text-white transition-all shadow-md backdrop-blur-xs flex items-center space-x-2 text-xs font-medium"
-          title="Admin Portal"
+          title={t('admin_portal')}
         >
           <ShieldCheck className="w-4 h-4 text-sky-400" />
-          <span className="hidden sm:inline">Admin Portal</span>
+          <span className="hidden sm:inline">{t('admin_portal')}</span>
         </button>
       )}
     </div>

@@ -44,11 +44,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const { language, setLanguage, t } = useLanguage();
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
 
-  // Supported System Languages configuration (English labels only, no flags)
+  // Supported System Languages configuration (localized in active language)
   const languageOptions: { id: SupportedLanguage; label: string }[] = [
-    { id: 'en', label: 'English' },
-    { id: 'es', label: 'Spanish' },
-    { id: 'fr', label: 'French' },
+    { id: 'en', label: t('lang_en') },
+    { id: 'es', label: t('lang_es') },
+    { id: 'fr', label: t('lang_fr') },
   ];
   const [operatingMode, setOperatingMode] = useState<'kiosk' | 'admin'>(
     currentSettings?.operatingMode || 'admin'
@@ -56,6 +56,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [companyName, setCompanyName] = useState(currentSettings?.companyName || 'Fibre Drum Sales , Inc.');
   const [timeoutSeconds, setTimeoutSeconds] = useState(currentSettings?.punchSuccessTimeoutSeconds || 4);
   const [thresholdSeconds, setThresholdSeconds] = useState(currentSettings?.duplicatePunchThresholdSeconds || 60);
+  const [csvHourRounder, setCsvHourRounder] = useState<boolean>(
+    currentSettings?.csvHourRounder !== undefined ? currentSettings.csvHourRounder : true
+  );
+  const [lastNameOrder, setLastNameOrder] = useState<boolean>(
+    Boolean(currentSettings?.lastNameOrder)
+  );
 
   // Punch Time Rounding & Grace Windows states
   const [enablePunchRounding, setEnablePunchRounding] = useState(
@@ -111,18 +117,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         signOutLateGraceMinutes: Number(signOutLateGrace),
         saturdayShiftStartTime: saturdayShiftStartTime.trim(),
         saturdayShiftEndTime: saturdayShiftEndTime.trim(),
+        csvHourRounder,
+        lastNameOrder,
       });
 
       // 2. Update Admin PIN if filled
       if (newAdminPin.trim()) {
         if (newAdminPin !== verifyAdminPin) {
-          throw new Error('New Admin PIN and confirmation do not match.');
+          throw new Error(t('admin_pin_mismatch'));
         }
         if (newAdminPin.length < 4) {
-          throw new Error('New Admin PIN must be at least 4 digits.');
+          throw new Error(t('admin_pin_min_length'));
         }
         if (!currentAdminPin) {
-          throw new Error('Please enter Current Admin PIN to change it.');
+          throw new Error(t('enter_current_admin_pin'));
         }
         await api.updateAdminPin(currentAdminPin, newAdminPin);
       }
@@ -136,19 +144,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         // Ignore if unsupported
       }
 
-      onSuccess('System settings updated successfully.', res.data);
+      onSuccess(t('settings_saved_success'), res.data);
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Failed to update system settings.');
+      setError(err.message || t('settings_save_error'));
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleResetPayrollCycle = async () => {
-    const confirmed = window.confirm(
-      'Are you sure you want to start a brand new payroll cycle?\n\nThis will clear all past punches and timecards so the system records clean data from this moment forward.\n\nAll 13 employee accounts (001-013) and PINs will remain safe.'
-    );
+    const confirmed = window.confirm(t('reset_payroll_confirm'));
     if (!confirmed) return;
 
     setIsResettingData(true);
@@ -346,38 +352,96 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Success Modal Timeout */}
-                  <div>
-                    <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                      {t('success_timeout_label')}
-                    </label>
-                    <input
-                      type="number"
-                      min={2}
-                      max={15}
-                      value={timeoutSeconds}
-                      onChange={(e) => setTimeoutSeconds(parseInt(e.target.value, 10))}
-                      className={`w-full px-3.5 py-2.5 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
-                        isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-slate-300 text-slate-900 shadow-2xs'
+                  {/* Success Modal Timeout + Csv Hour Rounder Toggle */}
+                  <div className="space-y-3">
+                    <div>
+                      <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                        {t('success_timeout_label')}
+                      </label>
+                      <input
+                        type="number"
+                        min={2}
+                        max={15}
+                        value={timeoutSeconds}
+                        onChange={(e) => setTimeoutSeconds(parseInt(e.target.value, 10))}
+                        className={`w-full px-3.5 py-2.5 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
+                          isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-slate-300 text-slate-900 shadow-2xs'
+                        }`}
+                      />
+                    </div>
+
+                    {/* Csv Hour Rounder Toggle (Correlated below Success Timeout) */}
+                    <div
+                      className={`px-3.5 py-2.5 rounded-lg border flex items-center justify-between transition-colors ${
+                        isDark
+                          ? 'bg-slate-700/50 border-slate-600 text-slate-200'
+                          : 'bg-slate-50 border-slate-300 text-slate-800 shadow-2xs'
                       }`}
-                    />
+                    >
+                      <span className={`text-xs font-bold tracking-wide ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                        {t('csv_hour_rounder')}
+                      </span>
+                      <div className="flex items-center">
+                        <input
+                          id="csv-hour-rounder-toggle"
+                          type="checkbox"
+                          className="toggle-checkbox-input"
+                          checked={csvHourRounder}
+                          onChange={(e) => setCsvHourRounder(e.target.checked)}
+                        />
+                        <label
+                          htmlFor="csv-hour-rounder-toggle"
+                          className="toggleSwitch"
+                          title={t('csv_hour_rounder')}
+                        />
+                      </div>
+                    </div>
                   </div>
 
-                  {/* Duplicate Punch Threshold */}
-                  <div>
-                    <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                      {t('duplicate_cooldown_label')}
-                    </label>
-                    <input
-                      type="number"
-                      min={5}
-                      max={300}
-                      value={thresholdSeconds}
-                      onChange={(e) => setThresholdSeconds(parseInt(e.target.value, 10))}
-                      className={`w-full px-3.5 py-2.5 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
-                        isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-slate-300 text-slate-900 shadow-2xs'
+                  {/* Duplicate Punch Threshold + Last Name Order Toggle */}
+                  <div className="space-y-3">
+                    <div>
+                      <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                        {t('duplicate_cooldown_label')}
+                      </label>
+                      <input
+                        type="number"
+                        min={5}
+                        max={300}
+                        value={thresholdSeconds}
+                        onChange={(e) => setThresholdSeconds(parseInt(e.target.value, 10))}
+                        className={`w-full px-3.5 py-2.5 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
+                          isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-slate-300 text-slate-900 shadow-2xs'
+                        }`}
+                      />
+                    </div>
+
+                    {/* Last Name Order Toggle (Correlated below Duplicate Cooldown) */}
+                    <div
+                      className={`px-3.5 py-2.5 rounded-lg border flex items-center justify-between transition-colors ${
+                        isDark
+                          ? 'bg-slate-700/50 border-slate-600 text-slate-200'
+                          : 'bg-slate-50 border-slate-300 text-slate-800 shadow-2xs'
                       }`}
-                    />
+                    >
+                      <span className={`text-xs font-bold tracking-wide ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                        {t('last_name_order')}
+                      </span>
+                      <div className="flex items-center">
+                        <input
+                          id="last-name-order-toggle"
+                          type="checkbox"
+                          className="toggle-checkbox-input"
+                          checked={lastNameOrder}
+                          onChange={(e) => setLastNameOrder(e.target.checked)}
+                        />
+                        <label
+                          htmlFor="last-name-order-toggle"
+                          className="toggleSwitch"
+                          title={t('last_name_order')}
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -606,22 +670,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div className="flex items-center space-x-1.5 mb-3">
                         <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
                         <span className="text-xs font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
-                          {language === 'es'
-                            ? 'Horario de Sábado (Entrada y Salida)'
-                            : language === 'fr'
-                            ? 'Horaire du Samedi (Arrivée et Départ)'
-                            : 'Saturday Shift Schedule (Clock In & Out)'}
+                          {t('saturday_shift_schedule')}
                         </span>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                           <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                            {language === 'es'
-                              ? 'Entrada Sábado'
-                              : language === 'fr'
-                              ? 'Début Samedi'
-                              : 'Saturday Start Time'}
+                            {t('saturday_start_time')}
                           </label>
                           <input
                             type="time"
@@ -635,11 +691,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                         <div>
                           <label className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                            {language === 'es'
-                              ? 'Salida Sábado'
-                              : language === 'fr'
-                              ? 'Fin Samedi'
-                              : 'Saturday End Time'}
+                            {t('saturday_end_time')}
                           </label>
                           <input
                             type="time"

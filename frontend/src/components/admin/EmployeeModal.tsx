@@ -136,8 +136,8 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
             </h3>
             <p className={`text-xs font-medium ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
               {isEditing
-                ? `Update profile and badge settings for ID #${employee?.id}`
-                : 'Register a new employee into the time clock system'}
+                ? `${t('edit_employee_subtitle')} #${employee?.id}`
+                : t('add_employee_subtitle')}
             </p>
           </div>
         </div>
@@ -206,7 +206,7 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
             {/* PIN Number */}
             <div>
               <label className={labelClass}>
-                {t('pin_number')} {isEditing ? '(Leave blank to keep)' : '*'}
+                {t('pin_number')} {isEditing ? t('leave_blank_to_keep') : '*'}
               </label>
               <input
                 type="password"
@@ -214,7 +214,7 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
                 className={inputClass}
-                placeholder={isEditing ? '•••• (Unchanged)' : 'Min. 4 digits'}
+                placeholder={isEditing ? t('pin_unchanged_placeholder') : t('new_pin_placeholder_dialog')}
                 required={!isEditing}
               />
             </div>
@@ -231,12 +231,12 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
                 onChange={(e) => setDepartment(e.target.value)}
                 className={inputClass}
               >
-                <option value="Production">Production</option>
-                <option value="Warehouse">Warehouse</option>
-                <option value="Sales">Sales</option>
-                <option value="Quality">Quality Control</option>
-                <option value="Maintenance">Maintenance</option>
-                <option value="Office">Office & Admin</option>
+                <option value="Production">{t('dept_production')}</option>
+                <option value="Warehouse">{t('dept_warehouse')}</option>
+                <option value="Sales">{t('dept_sales')}</option>
+                <option value="Quality">{t('dept_quality')}</option>
+                <option value="Maintenance">{t('dept_maintenance')}</option>
+                <option value="Office">{t('dept_office')}</option>
               </select>
             </div>
 
@@ -271,7 +271,7 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
               </span>
             </label>
             <p className={`text-xs font-medium mt-1 pl-7 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              Inactive employees cannot punch into the time clock terminal.
+              {t('inactive_employee_hint')}
             </p>
           </div>
 

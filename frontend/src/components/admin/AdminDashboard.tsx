@@ -168,6 +168,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         loadData(true);
       };
 
+      eventSource.addEventListener('CONNECTED', handleLiveEvent);
       eventSource.addEventListener('PUNCH_CREATED', handleLiveEvent);
       eventSource.addEventListener('PUNCH_UPDATED', handleLiveEvent);
       eventSource.addEventListener('SHIFT_UPDATED', handleLiveEvent);
@@ -183,7 +184,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       console.warn('SSE stream connection warning:', err);
     }
 
-    // 3. Fallback interval polling every 20 seconds
+    // 3. Refresh immediately when browser tab regains focus or wakes up
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        loadData(true);
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    // 4. Fallback interval polling every 20 seconds
     const fallbackPoll = setInterval(() => {
       loadData(true);
     }, 20000);
@@ -191,6 +201,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return () => {
       channel?.close();
       eventSource?.close();
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       clearInterval(fallbackPoll);
     };
   }, [searchQuery]);
@@ -501,6 +513,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             inProgressCount={inProgressCount}
             isLoading={isLoading}
             isDark={isDark}
+            lastNameOrder={Boolean(settings?.lastNameOrder)}
             onRefresh={loadData}
             onShowToast={onShowToast}
           />
@@ -509,6 +522,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             employees={employees}
             searchQuery={searchQuery}
             isDark={isDark}
+            lastNameOrder={Boolean(settings?.lastNameOrder)}
             onSearchChange={setSearchQuery}
             onAddEmployee={handleAddEmployee}
             onEditEmployee={handleEditEmployee}
@@ -539,6 +553,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             employees={employees}
             isLoading={isLoading}
             isDark={isDark}
+            lastNameOrder={Boolean(settings?.lastNameOrder)}
             onRefresh={loadData}
             onDeletePunch={handleDeletePunch}
             onShowToast={onShowToast}

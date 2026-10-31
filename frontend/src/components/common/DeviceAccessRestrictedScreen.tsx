@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { AlertCircle, RefreshCw, ShieldCheck } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface DeviceAccessRestrictedScreenProps {
   onRetry: () => void;
@@ -15,6 +16,7 @@ interface DeviceAccessRestrictedScreenProps {
 export const DeviceAccessRestrictedScreen: React.FC<DeviceAccessRestrictedScreenProps> = ({
   onRetry,
 }) => {
+  const { t } = useLanguage();
   const [isRetrying, setIsRetrying] = useState(false);
 
   const handleRetry = async () => {
@@ -43,9 +45,7 @@ export const DeviceAccessRestrictedScreen: React.FC<DeviceAccessRestrictedScreen
             {/* Alert Message Text */}
             <div className="space-y-2 text-slate-800">
               <p className="text-base sm:text-[17px] font-normal leading-relaxed text-slate-800">
-                It looks like this device is not authorized to access this Time Clock system.
-                Device registration is currently closed. If this is an authorized company terminal
-                or workstation, please contact your administrator for help.
+                {t('device_restricted_message')}
               </p>
             </div>
           </div>
@@ -59,7 +59,7 @@ export const DeviceAccessRestrictedScreen: React.FC<DeviceAccessRestrictedScreen
               className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 px-6 py-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 font-semibold transition-colors"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRetrying ? 'animate-spin' : ''}`} />
-              <span>Retry Connection</span>
+              <span>{t('retry_connection')}</span>
             </button>
           </div>
         </div>
@@ -67,7 +67,7 @@ export const DeviceAccessRestrictedScreen: React.FC<DeviceAccessRestrictedScreen
         {/* Brand Subtitle Footer */}
         <p className="text-center text-xs text-slate-400 mt-4 font-medium flex items-center justify-center gap-1.5">
           <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          <span>Hardware Enforced Security • SureStaff Workforce Terminal</span>
+          <span>{t('hardware_enforced_footer')}</span>
         </p>
       </div>
     </div>

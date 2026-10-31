@@ -27,6 +27,7 @@ interface TimecardsTableProps {
   inProgressCount: number;
   isLoading: boolean;
   isDark?: boolean;
+  lastNameOrder?: boolean;
   onRefresh: () => void;
   onShowToast?: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -114,10 +115,12 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
   inProgressCount,
   isLoading,
   isDark = false,
+  lastNameOrder = false,
   onRefresh,
   onShowToast,
 }) => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const localeTag = language === 'es' ? 'es-ES' : language === 'fr' ? 'fr-FR' : 'en-US';
 
   // View Mode: 'daily' | 'range'
   const [viewMode, setViewMode] = useState<'daily' | 'range'>('daily');
@@ -165,14 +168,20 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
 
       if (activeEmployees.length > 0) {
         return activeEmployees.map((emp) => {
+          const formattedEmpName = lastNameOrder
+            ? `${emp.lastName} ${emp.firstName}`
+            : `${emp.firstName} ${emp.lastName}`;
           const existing = shifts.find((s) => s.employeeId === emp.id && s.date === selectedDate);
           if (existing) {
-            return existing;
+            return {
+              ...existing,
+              employeeName: formattedEmpName,
+            };
           }
           return {
             id: `shift-${emp.id}_${selectedDate}`,
             employeeId: emp.id,
-            employeeName: `${emp.firstName} ${emp.lastName}`,
+            employeeName: formattedEmpName,
             badgeNumber: emp.badgeNumber,
             date: selectedDate,
             clockInTime: '',
@@ -198,7 +207,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
         return true;
       }
     });
-  }, [shifts, employees, viewMode, selectedDate, startDate, endDate, selectedEmployeeId]);
+  }, [shifts, employees, viewMode, selectedDate, startDate, endDate, selectedEmployeeId, lastNameOrder]);
 
   const filteredTotalHours = filteredShifts
     .reduce((acc, s) => acc + s.hoursWorked, 0)
@@ -207,8 +216,8 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
   // Active reference week (Monday through Sunday) based on the selected date or start of range
   const activeWeekRange = React.useMemo(() => {
     const refDateStr = viewMode === 'daily' ? selectedDate : startDate || formatLocalDate();
-    return getWeekDateRange(refDateStr);
-  }, [viewMode, selectedDate, startDate]);
+    return getWeekDateRange(refDateStr, localeTag);
+  }, [viewMode, selectedDate, startDate, localeTag]);
 
   // Total worked hours for the active week (filtered by employee if one is selected)
   const weeklyTotalHours = React.useMemo(() => {
@@ -229,7 +238,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
    */
   const getEmployeeWeeklyHours = React.useCallback(
     (employeeId: number, dateStr: string, liveRowHours?: number | null): { total: number; weekLabel: string } => {
-      const { weekStart, weekEnd, weekLabel } = getWeekDateRange(dateStr);
+      const { weekStart, weekEnd, weekLabel } = getWeekDateRange(dateStr, localeTag);
       let sum = 0;
       let foundTargetDateInShifts = false;
 
@@ -250,7 +259,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
 
       return { total: parseFloat(sum.toFixed(2)), weekLabel };
     },
-    [shifts]
+    [shifts, localeTag]
   );
 
   const filteredCompleted = filteredShifts.filter(
@@ -270,8 +279,8 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
     window.open(url, '_blank');
   };
 
-  // Format date display (e.g., "Friday, Aug 21, 2026")
-  const dateFormatted = new Date(selectedDate + 'T12:00:00Z').toLocaleDateString('en-US', {
+  // Format date display localized (e.g., "Friday, Aug 21, 2026")
+  const dateFormatted = new Date(selectedDate + 'T12:00:00Z').toLocaleDateString(localeTag, {
     weekday: 'long',
     month: 'short',
     day: 'numeric',
@@ -359,7 +368,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
               </span>
               {isSelectedDateFuture && (
                 <span className="hidden lg:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-800">
-                  Future (Off / Vacation Only)
+                  {t('future_off_vacation_only')}
                 </span>
               )}
             </div>
@@ -371,7 +380,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                   ? 'border-slate-700 bg-slate-700 hover:bg-slate-600 text-slate-200'
                   : 'border-slate-300 bg-white hover:bg-slate-100 text-slate-700 shadow-2xs'
               }`}
-              title="Next Day"
+              title={t('next_day')}
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -384,7 +393,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                   : 'bg-sky-50 border-sky-300 text-sky-700 hover:bg-sky-100 font-bold'
               }`}
             >
-              Today
+              {t('today')}
             </button>
           </div>
         ) : (
@@ -393,17 +402,15 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              placeholder="From"
               className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
                 isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900 shadow-2xs'
               }`}
             />
-            <span className={isDark ? "text-slate-400 text-xs font-semibold" : "text-slate-600 text-xs font-bold"}>to</span>
+            <span className={isDark ? "text-slate-400 text-xs font-semibold" : "text-slate-600 text-xs font-bold"}>{t('date_to')}</span>
             <input
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              placeholder="To"
               className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
                 isDark ? 'bg-slate-700 border-slate-600 text-white' : 'bg-white border-slate-300 text-slate-900 shadow-2xs'
               }`}
@@ -488,7 +495,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
         >
           <div>
             <p className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-              Working Now (In Progress)
+              {t('working_now_in_progress')}
             </p>
             <h4 className="text-2xl font-extrabold text-amber-600 dark:text-amber-400 mt-0.5">
               {viewMode === 'daily' ? filteredInProgress : inProgressCount}
@@ -530,7 +537,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
               <option value="">{t('all_employees')} (001 - 013)</option>
               {employees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
-                  {emp.firstName} {emp.lastName} (Badge #{emp.badgeNumber})
+                  {lastNameOrder ? `${emp.lastName} ${emp.firstName}` : `${emp.firstName} ${emp.lastName}`} ({t('badge_short')} #{emp.badgeNumber})
                 </option>
               ))}
             </select>
@@ -540,7 +547,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                 onClick={() => setSelectedEmployeeId('')}
                 className="text-xs text-rose-600 hover:text-rose-700 font-bold"
               >
-                Clear Filter
+                {t('clear_filter')}
               </button>
             )}
           </div>
@@ -576,7 +583,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
               className={`p-2 rounded-lg border transition-colors ${
                 isDark ? 'text-slate-400 hover:text-white hover:bg-slate-700 border-transparent' : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100 border-slate-300 bg-white shadow-2xs'
               }`}
-              title="Refresh Timecards"
+              title={t('refresh')}
             >
               <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
@@ -620,11 +627,11 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                 <tr>
                   <td colSpan={isEditMode ? 9 : 8} className="py-12 text-center">
                     <Clock className="w-12 h-12 text-slate-400 mx-auto mb-3 opacity-60" />
-                    <p className={`text-base font-bold ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>No shift records found for this date.</p>
+                    <p className={`text-base font-bold ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>{t('no_shifts_for_date')}</p>
                     <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
                       {viewMode === 'daily'
-                        ? `Use arrows to navigate to another date or record punches today.`
-                        : `Adjust the date range to view records.`}
+                        ? t('navigate_date_hint')
+                        : t('adjust_range_hint')}
                     </p>
                   </td>
                 </tr>
@@ -876,7 +883,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                                   }}
                                   className="rounded text-sky-600 focus:ring-sky-500"
                                 />
-                                <span className={isDark ? 'text-slate-300' : 'text-slate-700 font-semibold'}>In Progress</span>
+                                <span className={isDark ? 'text-slate-300' : 'text-slate-700 font-semibold'}>{t('in_progress')}</span>
                               </label>
                             )}
                           </div>
@@ -892,7 +899,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                         ) : (
                           <span className="inline-flex items-center space-x-1.5 text-amber-600 dark:text-amber-400 font-bold">
                             <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-                            <span>In Progress</span>
+                            <span>{t('in_progress')}</span>
                           </span>
                         )}
                       </td>
@@ -902,19 +909,19 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                         {isRowEditing && liveCalculation ? (
                           isOffOrVacationEditing ? (
                             <span className={`text-xs font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                              0.00 hrs ({liveCalculation.formatted})
+                              0.00 {t('hrs')} ({editStatus === 'OFF' ? t('status_off') : t('status_vacation')})
                             </span>
                           ) : !editIsInProgress && liveCalculation.hoursDecimal > 0 ? (
                             <div className="flex items-center space-x-1.5">
                               <span className="px-2 py-1 rounded-md text-xs font-bold bg-sky-600 text-white border border-sky-500 shadow-xs">
-                                {liveCalculation.hoursDecimal.toFixed(2)} hrs
+                                {liveCalculation.hoursDecimal.toFixed(2)} {t('hrs')}
                               </span>
                               <span className="text-xs text-sky-600 dark:text-sky-400 font-bold">
                                 ({liveCalculation.formatted})
                               </span>
                             </div>
                           ) : (
-                            <span className="text-xs text-amber-600 dark:text-amber-400 font-bold">In Progress</span>
+                            <span className="text-xs text-amber-600 dark:text-amber-400 font-bold">{t('in_progress')}</span>
                           )
                         ) : hasCompletedHours ? (
                           <div className="flex items-center space-x-2">
@@ -925,7 +932,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                                   : 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-800'
                               }`}
                             >
-                              {shift.hoursWorked.toFixed(2)} hrs
+                              {shift.hoursWorked.toFixed(2)} {t('hrs')}
                             </span>
                             <span className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600 font-semibold'}`}>
                               ({shift.formattedDuration})
@@ -933,7 +940,7 @@ export const TimecardsTable: React.FC<TimecardsTableProps> = ({
                           </div>
                         ) : shift.status === 'OFF' || shift.status === 'VACATION' ? (
                           <span className={`text-xs font-semibold ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                            0.00 hrs
+                            0.00 {t('hrs')}
                           </span>
                         ) : (
                           <span className="text-xs text-amber-600 dark:text-amber-400 font-bold">--</span>

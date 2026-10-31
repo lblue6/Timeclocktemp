@@ -16,18 +16,21 @@ import {
 const API_BASE_URL = '/api';
 
 /**
- * Generic fetch wrapper with clean error handling and JSON parsing.
+ * Generic fetch wrapper with clean error handling, cache prevention, and JSON parsing.
  */
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const storedDeviceId = localStorage.getItem('timeclock_device_id') || '';
 
   const headers: HeadersInit = {
     'Content-Type': 'application/json',
+    'Cache-Control': 'no-cache, no-store, must-revalidate',
+    Pragma: 'no-cache',
     'x-device-id': storedDeviceId,
     ...(options.headers || {}),
   };
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    cache: 'no-store',
     ...options,
     headers,
   });
@@ -36,6 +39,17 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 
   if (!response.ok) {
     throw new Error(data.message || `Request failed with status ${response.status}`);
+  }
+
+  // Trigger instant cross-tab notification after any state-mutating request
+  if (options.method && options.method !== 'GET') {
+    try {
+      const channel = new BroadcastChannel('timeclock_sync');
+      channel.postMessage({ type: 'MUTATION_SYNC', endpoint, timestamp: Date.now() });
+      channel.close();
+    } catch {
+      // Ignore if BroadcastChannel is unsupported in environment
+    }
   }
 
   return data;

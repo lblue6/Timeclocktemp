@@ -47,7 +47,7 @@ export const Header: React.FC<HeaderProps> = ({ companyName }) => {
 
       {/* Temporary Employee Subtitle */}
       <h2 className="text-base sm:text-lg font-medium text-slate-500 tracking-wide mb-2">
-        Temporary Employee
+        {t('temporary_employee')}
       </h2>
 
       {/* Real-time Dynamic Clock */}

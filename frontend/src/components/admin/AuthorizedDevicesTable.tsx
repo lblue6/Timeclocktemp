@@ -37,7 +37,8 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
   onRefresh,
   onShowToast,
 }) => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const localeTag = language === 'es' ? 'es-ES' : language === 'fr' ? 'fr-FR' : 'en-US';
   const [requireAuth, setRequireAuth] = useState(isAuthRequired);
   const [lockRegistration, setLockRegistration] = useState(isRegistrationLocked);
   const [code, setCode] = useState(pairingCode);
@@ -60,16 +61,11 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
     setIsUpdatingSettings(true);
     try {
       await api.updateDeviceSettings(newValue, code, lockRegistration);
-      onShowToast(
-        newValue
-          ? 'Device Authorization is now ENFORCED. Only paired devices can access.'
-          : 'Device Authorization is now DISABLED (Open / Dev mode).',
-        'success'
-      );
+      onShowToast(t('settings_saved_success'), 'success');
       onRefresh();
     } catch (err: any) {
       setRequireAuth(!newValue);
-      onShowToast(err.message || 'Failed to update device security settings.', 'error');
+      onShowToast(err.message || t('settings_save_error'), 'error');
     } finally {
       setIsUpdatingSettings(false);
     }
@@ -80,16 +76,11 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
     setIsUpdatingSettings(true);
     try {
       await api.updateDeviceSettings(requireAuth, code, newValue);
-      onShowToast(
-        newValue
-          ? 'New device registration is now LOCKED. Unauthorized devices will see the Restricted Access screen.'
-          : 'New device registration is now OPEN. New devices can pair using the pairing key.',
-        'success'
-      );
+      onShowToast(t('settings_saved_success'), 'success');
       onRefresh();
     } catch (err: any) {
       setLockRegistration(!newValue);
-      onShowToast(err.message || 'Failed to update registration lock setting.', 'error');
+      onShowToast(err.message || t('settings_save_error'), 'error');
     } finally {
       setIsUpdatingSettings(false);
     }
@@ -102,24 +93,24 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
     setIsUpdatingSettings(true);
     try {
       await api.updateDeviceSettings(requireAuth, code.trim(), lockRegistration);
-      onShowToast('Master Device Pairing Key updated successfully.', 'success');
+      onShowToast(t('settings_saved_success'), 'success');
       onRefresh();
     } catch (err: any) {
-      onShowToast(err.message || 'Failed to update pairing key.', 'error');
+      onShowToast(err.message || t('settings_save_error'), 'error');
     } finally {
       setIsUpdatingSettings(false);
     }
   };
 
   const handleRevokeDevice = async (id: number, name: string) => {
-    if (!window.confirm(`Are you sure you want to revoke authorization for "${name}"?`)) return;
+    if (!window.confirm(`${t('revoke_device_confirm')} "${name}"?`)) return;
 
     try {
       await api.revokeDevice(id);
-      onShowToast(`Device "${name}" authorization revoked.`, 'success');
+      onShowToast(`${name}: ${t('revoke')}`, 'success');
       onRefresh();
     } catch (err: any) {
-      onShowToast(err.message || 'Failed to revoke device.', 'error');
+      onShowToast(err.message || t('settings_save_error'), 'error');
     }
   };
 
@@ -146,7 +137,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
             <div>
               <div className="flex items-center space-x-3">
                 <h3 className={`text-base font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                  Device Hardware Security Lock
+                  {t('device_security_lock_title')}
                 </h3>
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${
@@ -155,11 +146,11 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
                       : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
                   }`}
                 >
-                  {requireAuth ? 'Enforced (Locked)' : 'Open (Dev Mode)'}
+                  {requireAuth ? t('device_status_enforced') : t('device_status_open')}
                 </span>
               </div>
               <p className={`text-xs mt-1 max-w-xl ${isDark ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
-                When enabled, only authorized devices (e.g. the factory Tablet and manager PC) can open this app. Personal employee phones and unauthorized visitors will be blocked.
+                {t('device_security_desc')}
               </p>
             </div>
           </div>
@@ -179,7 +170,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
               {isUpdatingSettings ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <span>{requireAuth ? 'Disable Enforcement (Open Dev Mode)' : 'Enable Device Lock (Production)'}</span>
+                <span>{requireAuth ? t('disable_enforcement_btn') : t('enable_device_lock_btn')}</span>
               )}
             </button>
           </div>
@@ -193,7 +184,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
         >
           <div className={`flex items-center space-x-2 text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
             <Key className="w-4 h-4 text-slate-500" />
-            <span>Master Pairing Key for new devices:</span>
+            <span>{t('master_pairing_key_label')}</span>
           </div>
 
           <form onSubmit={handleUpdatePairingCode} className="flex items-center space-x-2">
@@ -212,7 +203,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
               disabled={isUpdatingSettings || code === pairingCode}
               className="px-3.5 py-1.5 bg-slate-900 hover:bg-black dark:bg-slate-700 dark:hover:bg-slate-600 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition-colors shadow-2xs"
             >
-              Save Key
+              {t('save_key_btn')}
             </button>
           </form>
         </div>
@@ -232,7 +223,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
           <div>
             <div className="flex items-center space-x-2.5">
               <h4 className={`text-sm font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                Authorized Devices Roster ({devices.length})
+                {t('authorized_devices_roster')} ({devices.length})
               </h4>
               <span
                 className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
@@ -241,11 +232,11 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
                     : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
                 }`}
               >
-                {lockRegistration ? 'Registration Locked' : 'Pairing Open'}
+                {lockRegistration ? t('registration_locked_badge') : t('pairing_open_badge')}
               </span>
             </div>
             <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
-              Devices paired to use this Time Clock instance.
+              {t('authorized_devices_subtitle')}
             </p>
           </div>
 
@@ -259,7 +250,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
                 ) : (
                   <Unlock className="w-3.5 h-3.5 text-emerald-500" />
                 )}
-                <span>Lock Device Registrations</span>
+                <span>{t('lock_device_registrations')}</span>
               </span>
 
               <button
@@ -271,7 +262,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
                 className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 ${
                   lockRegistration ? 'bg-rose-600' : 'bg-slate-300 dark:bg-slate-600'
                 }`}
-                title={lockRegistration ? 'New registrations are LOCKED' : 'New registrations are OPEN'}
+                title={lockRegistration ? t('registration_locked_badge') : t('pairing_open_badge')}
               >
                 <span
                   className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
@@ -288,14 +279,14 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
               className={`p-2 rounded-lg transition-colors ${
                 isDark ? 'text-slate-400 hover:text-white hover:bg-slate-700' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-200'
               }`}
-              title="Refresh Devices"
+              title={t('refresh_devices')}
             >
               <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
           </div>
         </div>
 
-        {/* Explanatory Banner Below Header - Direct Requirement from User */}
+        {/* Explanatory Banner Below Header */}
         <div
           className={`px-5 sm:px-6 py-3 border-b text-xs flex items-center space-x-2.5 transition-colors ${
             lockRegistration
@@ -311,11 +302,11 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
           <p className="leading-relaxed">
             {lockRegistration ? (
               <span>
-                <strong>Device Registration Lock: (LOCKED)</strong> Further device pairing is blocked. New visitors cannot access the pairing key and will see the Restricted Access screen.
+                <strong>{t('device_reg_locked_title')}</strong> {t('device_reg_locked_desc')}
               </span>
             ) : (
               <span>
-                <strong>Device Registration Lock:(OPEN)</strong> New devices can currently enter the pairing key to pair as a Tablet or Pc.
+                <strong>{t('device_reg_open_title')}</strong> {t('device_reg_open_desc')}
               </span>
             )}
           </p>
@@ -343,9 +334,9 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-slate-500">
                     <Tablet className="w-12 h-12 text-slate-400 mx-auto mb-3 opacity-60" />
-                    <p className="text-base font-bold text-slate-700 dark:text-slate-300">No paired devices yet.</p>
+                    <p className="text-base font-bold text-slate-700 dark:text-slate-300">{t('no_paired_devices_title')}</p>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
-                      When your client opens the app on their Tablet or PC for the first time and enters the Pairing Key, it will be listed here.
+                      {t('no_paired_devices_desc')}
                     </p>
                   </td>
                 </tr>
@@ -372,7 +363,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
                             {dev.deviceName}
                           </div>
                           <div className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500 font-medium'}`}>
-                            {dev.ipAddress || 'LAN / Local Network'}
+                            {dev.ipAddress || t('lan_local_network')}
                           </div>
                         </div>
                       </div>
@@ -387,7 +378,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
                             : 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800'
                         }`}
                       >
-                        {dev.deviceRole === 'ADMIN' ? 'Admin Workstation' : 'Kiosk Punch Terminal'}
+                        {dev.deviceRole === 'ADMIN' ? t('role_admin_workstation') : t('role_kiosk_terminal')}
                       </span>
                     </td>
 
@@ -406,7 +397,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
 
                     {/* Last Seen */}
                     <td className={`py-4 px-6 text-xs font-medium ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                      {new Date(dev.lastSeenAt).toLocaleString('en-US')}
+                      {new Date(dev.lastSeenAt).toLocaleString(localeTag)}
                     </td>
 
                     {/* Actions */}
@@ -437,9 +428,13 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
       >
         <Info className="w-5 h-5 text-sky-500 flex-shrink-0 mt-0.5" />
         <div className="space-y-1">
-          <p className="font-bold">Production Handover Guide (Client Tablet & PC):</p>
+          <p className="font-bold">{t('handover_guide_title')}</p>
           <p className={isDark ? 'text-sky-300 leading-relaxed' : 'text-sky-800 leading-relaxed'}>
-            When delivering this application to your client on their production devices, open the web app on their factory Tablet, enter pairing key <span className="font-mono font-bold">{pairingCode}</span> and name it <em>"Factory Tablet Terminal"</em>. Then enable the <strong>"Device Hardware Security Lock"</strong>. All unauthorized devices and personal employee phones will be immediately blocked from accessing the system.
+            {t('handover_guide_desc_1')}{' '}
+            <span className="font-mono font-bold">{pairingCode}</span>{' '}
+            {t('handover_guide_desc_2')}{' '}
+            <strong>"{t('device_security_lock_title')}"</strong>.{' '}
+            {t('handover_guide_desc_3')}
           </p>
         </div>
       </div>

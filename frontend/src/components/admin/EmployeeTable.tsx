@@ -16,6 +16,7 @@ interface EmployeeTableProps {
   employees: Employee[];
   searchQuery: string;
   isDark?: boolean;
+  lastNameOrder?: boolean;
   onSearchChange: (q: string) => void;
   onAddEmployee: () => void;
   onEditEmployee: (employee: Employee) => void;
@@ -27,14 +28,54 @@ export const EmployeeTable: React.FC<EmployeeTableProps> = ({
   employees,
   searchQuery,
   isDark = false,
+  lastNameOrder = false,
   onSearchChange,
   onAddEmployee,
   onEditEmployee,
   onDeleteEmployee,
   onResetPin,
 }) => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+
+  const translateDept = (dept: string): string => {
+    const map: Record<string, string> = {
+      Production: t('dept_production'),
+      Warehouse: t('dept_warehouse'),
+      Sales: t('dept_sales'),
+      Quality: t('dept_quality'),
+      'Quality Control': t('dept_quality'),
+      Maintenance: t('dept_maintenance'),
+      Office: t('dept_office'),
+      'Office & Admin': t('dept_office'),
+      'Temporary Staff':
+        language === 'es'
+          ? 'Personal Temporal'
+          : language === 'fr'
+          ? 'Personnel Temporaire'
+          : 'Temporary Staff',
+    };
+    return map[dept] || dept;
+  };
+
+  const translateRole = (roleName: string): string => {
+    const map: Record<string, string> = {
+      'Production Worker':
+        language === 'es'
+          ? 'Operario de Producción'
+          : language === 'fr'
+          ? 'Opérateur de Production'
+          : 'Production Worker',
+      Operator:
+        language === 'es'
+          ? 'Operador'
+          : language === 'fr'
+          ? 'Opérateur'
+          : 'Operator',
+      'Temporary Employee': t('temporary_employee'),
+    };
+    return map[roleName] || roleName;
+  };
 
   const filteredEmployees = employees.filter((emp) => {
     if (statusFilter === 'ACTIVE' && !emp.isActive) return false;
@@ -176,7 +217,7 @@ export const EmployeeTable: React.FC<EmployeeTableProps> = ({
                       </div>
                       <div>
                         <div className={`font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                          {emp.firstName} {emp.lastName}
+                          {lastNameOrder ? `${emp.lastName} ${emp.firstName}` : `${emp.firstName} ${emp.lastName}`}
                         </div>
                         <div className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500 font-semibold'}`}>ID #{emp.id}</div>
                       </div>
@@ -198,12 +239,12 @@ export const EmployeeTable: React.FC<EmployeeTableProps> = ({
 
                   {/* Department */}
                   <td className={`py-4 px-6 font-semibold ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>
-                    {emp.department}
+                    {translateDept(emp.department)}
                   </td>
 
                   {/* Role */}
                   <td className={`py-4 px-6 font-medium ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                    {emp.role}
+                    {translateRole(emp.role)}
                   </td>
 
                   {/* Status */}
