@@ -221,3 +221,46 @@
   outline: 2px solid #36afe6;
   outline-offset: 3px;
 }
+
+/* ============================================================================
+ * Security / Danger Variant: Preserves red/rose accent for Lock switches
+ * ============================================================================ */
+.toggle-checkbox-input:checked + .toggleSwitch.toggleSwitch--rose {
+  background-color: #9f1239; /* Deep rose track in light mode */
+  border: 2px solid #f43f5e; /* Vibrant rose-500 border */
+  box-shadow: inset 0 3px 5px rgba(0, 0, 0, 0.45);
+}
+
+:root.dark .toggle-checkbox-input:checked + .toggleSwitch.toggleSwitch--rose,
+.dark .toggle-checkbox-input:checked + .toggleSwitch.toggleSwitch--rose {
+  background-color: #881337; /* Rose-900 track in dark mode */
+  border: 2px solid #f43f5e;
+  box-shadow: inset 0 3px 5px rgba(0, 0, 0, 0.55);
+}
+
+.toggle-checkbox-input:checked + .toggleSwitch.toggleSwitch--rose::after {
+  transform: translateX(30px);
+  background-color: #292929;
+  border: 3px solid #f43f5e;
+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.5), 0 2px 4px rgba(0, 0, 0, 0.35);
+}
+
+:root.dark .toggle-checkbox-input:checked + .toggleSwitch.toggleSwitch--rose::after,
+.dark .toggle-checkbox-input:checked + .toggleSwitch.toggleSwitch--rose::after {
+  background-color: #292929;
+  border: 3px solid #f43f5e;
+  box-shadow: 0 0 12px rgba(244, 63, 94, 0.55), 0 2px 4px rgba(0, 0, 0, 0.45);
+}
+
+.toggle-checkbox-input:focus-visible + .toggleSwitch.toggleSwitch--rose {
+  outline: 2px solid #f43f5e;
+  outline-offset: 3px;
+}
+
+/* Disabled state handling for toggle switches */
+.toggle-checkbox-input:disabled + .toggleSwitch {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+

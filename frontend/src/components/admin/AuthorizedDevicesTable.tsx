@@ -253,23 +253,22 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
                 <span>{t('lock_device_registrations')}</span>
               </span>
 
-              <button
-                type="button"
-                role="switch"
-                aria-checked={lockRegistration}
-                disabled={isUpdatingSettings}
-                onClick={() => handleToggleRegistrationLock(!lockRegistration)}
-                className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 ${
-                  lockRegistration ? 'bg-rose-600' : 'bg-slate-300 dark:bg-slate-600'
-                }`}
-                title={lockRegistration ? t('registration_locked_badge') : t('pairing_open_badge')}
-              >
-                <span
-                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-                    lockRegistration ? 'translate-x-5' : 'translate-x-0'
-                  }`}
+              {/* Styled Toggle Switch: Matches application standard with security rose palette */}
+              <div className="flex items-center">
+                <input
+                  id="lock-device-registrations-toggle"
+                  type="checkbox"
+                  className="toggle-checkbox-input"
+                  checked={lockRegistration}
+                  disabled={isUpdatingSettings}
+                  onChange={(e) => handleToggleRegistrationLock(e.target.checked)}
                 />
-              </button>
+                <label
+                  htmlFor="lock-device-registrations-toggle"
+                  className="toggleSwitch toggleSwitch--rose m-0"
+                  title={lockRegistration ? t('registration_locked_badge') : t('pairing_open_badge')}
+                />
+              </div>
             </div>
 
             {/* Refresh Button */}
