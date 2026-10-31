@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { SupportedLanguage, SystemSettings } from '../../types';
 import { api } from '../../services/api';
-import { X, Loader2, Settings, ShieldAlert, Eye, EyeOff, RotateCcw, Clock, Tablet, Laptop, Globe, Check, Volume2 } from 'lucide-react';
+import { X, Loader2, Settings, ShieldAlert, Eye, EyeOff, RotateCcw, Clock, Tablet, Laptop, Globe, Check, Volume2, FileText, UserRound } from 'lucide-react';
 
 interface SettingsModalProps {
   currentSettings: SystemSettings | null;
@@ -356,130 +356,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Success Modal Timeout + Csv Hour Rounder Toggle */}
-                  <div className="space-y-3">
-                    <div>
-                      <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                        {t('success_timeout_label')}
-                      </label>
-                      <input
-                        type="number"
-                        min={2}
-                        max={15}
-                        value={timeoutSeconds}
-                        onChange={(e) => setTimeoutSeconds(parseInt(e.target.value, 10))}
-                        className={`w-full px-3.5 py-2.5 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
-                          isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-slate-300 text-slate-900 shadow-2xs'
-                        }`}
-                      />
-                    </div>
-
-                    {/* Csv Hour Rounder Toggle (Correlated below Success Timeout) */}
-                    <div
-                      className={`px-3.5 py-2.5 rounded-lg border flex items-center justify-between transition-colors ${
-                        isDark
-                          ? 'bg-slate-700/50 border-slate-600 text-slate-200'
-                          : 'bg-slate-50 border-slate-300 text-slate-800 shadow-2xs'
-                      }`}
-                    >
-                      <span className={`text-xs font-bold tracking-wide ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
-                        {t('csv_hour_rounder')}
-                      </span>
-                      <div className="flex items-center">
-                        <input
-                          id="csv-hour-rounder-toggle"
-                          type="checkbox"
-                          className="toggle-checkbox-input"
-                          checked={csvHourRounder}
-                          onChange={(e) => setCsvHourRounder(e.target.checked)}
-                        />
-                        <label
-                          htmlFor="csv-hour-rounder-toggle"
-                          className="toggleSwitch"
-                          title={t('csv_hour_rounder')}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Duplicate Punch Threshold + Last Name Order Toggle */}
-                  <div className="space-y-3">
-                    <div>
-                      <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                        {t('duplicate_cooldown_label')}
-                      </label>
-                      <input
-                        type="number"
-                        min={5}
-                        max={300}
-                        value={thresholdSeconds}
-                        onChange={(e) => setThresholdSeconds(parseInt(e.target.value, 10))}
-                        className={`w-full px-3.5 py-2.5 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
-                          isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-slate-300 text-slate-900 shadow-2xs'
-                        }`}
-                      />
-                    </div>
-
-                    {/* Last Name Order Toggle (Correlated below Duplicate Cooldown) */}
-                    <div
-                      className={`px-3.5 py-2.5 rounded-lg border flex items-center justify-between transition-colors ${
-                        isDark
-                          ? 'bg-slate-700/50 border-slate-600 text-slate-200'
-                          : 'bg-slate-50 border-slate-300 text-slate-800 shadow-2xs'
-                      }`}
-                    >
-                      <span className={`text-xs font-bold tracking-wide ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
-                        {t('last_name_order')}
-                      </span>
-                      <div className="flex items-center">
-                        <input
-                          id="last-name-order-toggle"
-                          type="checkbox"
-                          className="toggle-checkbox-input"
-                          checked={lastNameOrder}
-                          onChange={(e) => setLastNameOrder(e.target.checked)}
-                        />
-                        <label
-                          htmlFor="last-name-order-toggle"
-                          className="toggleSwitch"
-                          title={t('last_name_order')}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Punch Sound Effect Toggle */}
-                <div
-                  className={`px-3.5 py-2.5 rounded-lg border flex items-center justify-between transition-colors ${
-                    isDark
-                      ? 'bg-slate-700/50 border-slate-600 text-slate-200'
-                      : 'bg-slate-50 border-slate-300 text-slate-800 shadow-2xs'
-                  }`}
-                >
-                  <div className="flex items-center space-x-2.5">
-                    <Volume2 className="w-4 h-4 text-sky-500 flex-shrink-0" />
-                    <div>
-                      <span className={`text-xs font-bold tracking-wide block ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
-                        {t('punch_sound_effect')}
-                      </span>
-                      <span className="text-[11px] text-slate-400">
-                        {t('punch_sound_effect_desc')}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex items-center">
+                  {/* Success Modal Timeout */}
+                  <div>
+                    <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                      {t('success_timeout_label')}
+                    </label>
                     <input
-                      id="punch-sound-toggle"
-                      type="checkbox"
-                      className="toggle-checkbox-input"
-                      checked={punchSound}
-                      onChange={(e) => setPunchSound(e.target.checked)}
+                      type="number"
+                      min={2}
+                      max={15}
+                      value={timeoutSeconds}
+                      onChange={(e) => setTimeoutSeconds(parseInt(e.target.value, 10))}
+                      className={`w-full px-3.5 py-2.5 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
+                        isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-slate-300 text-slate-900 shadow-2xs'
+                      }`}
                     />
-                    <label
-                      htmlFor="punch-sound-toggle"
-                      className="toggleSwitch"
-                      title={t('punch_sound_effect')}
+                  </div>
+
+                  {/* Duplicate Punch Threshold */}
+                  <div>
+                    <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                      {t('duplicate_cooldown_label')}
+                    </label>
+                    <input
+                      type="number"
+                      min={5}
+                      max={300}
+                      value={thresholdSeconds}
+                      onChange={(e) => setThresholdSeconds(parseInt(e.target.value, 10))}
+                      className={`w-full px-3.5 py-2.5 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-sky-500 focus:outline-none ${
+                        isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-slate-300 text-slate-900 shadow-2xs'
+                      }`}
                     />
                   </div>
                 </div>
@@ -526,7 +433,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             )}
 
-            {/* TAB 2: Punch Rounding & Grace Windows */}
+            {/* TAB 2: Rules & Payroll */}
             {activeTab === 'rounding' && (
               <div className="space-y-4">
                 <div
@@ -543,30 +450,129 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
 
                     {/* Toggle switch */}
-                    <button
-                      type="button"
-                      onClick={() => setEnablePunchRounding(!enablePunchRounding)}
-                      className="flex items-center space-x-2 cursor-pointer select-none focus:outline-none"
-                    >
-                      <span className={`text-xs font-bold ${enablePunchRounding ? 'text-sky-600 dark:text-sky-400' : 'text-slate-500'}`}>
-                        {enablePunchRounding ? t('active_badge') : t('disabled_badge')}
-                      </span>
-                      <div
-                        className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors ${
-                          enablePunchRounding ? 'bg-sky-600' : isDark ? 'bg-slate-600' : 'bg-slate-300'
-                        }`}
-                      >
-                        <div
-                          className={`bg-white w-4 h-4 rounded-full shadow-xs transform transition-transform ${
-                            enablePunchRounding ? 'translate-x-4' : 'translate-x-0'
-                          }`}
-                        />
-                      </div>
-                    </button>
+                    <div className="flex items-center">
+                      <input
+                        id="enable-punch-rounding-toggle"
+                        type="checkbox"
+                        className="toggle-checkbox-input"
+                        checked={enablePunchRounding}
+                        onChange={(e) => setEnablePunchRounding(e.target.checked)}
+                      />
+                      <label
+                        htmlFor="enable-punch-rounding-toggle"
+                        className="toggleSwitch"
+                        title={t('automated_rounding')}
+                      />
+                    </div>
                   </div>
 
                   <p className={`text-[11px] leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
                     {t('rounding_description')}
+                  </p>
+                </div>
+
+                {/* Punch Sound Effect Card */}
+                <div
+                  className={`p-4 rounded-xl border transition-colors ${
+                    isDark ? 'bg-slate-700/30 border-slate-700' : 'bg-slate-100/70 border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center space-x-2">
+                      <Volume2 className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                      <h4 className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                        {t('punch_sound_effect')}
+                      </h4>
+                    </div>
+
+                    <div className="flex items-center">
+                      <input
+                        id="punch-sound-toggle"
+                        type="checkbox"
+                        className="toggle-checkbox-input"
+                        checked={punchSound}
+                        onChange={(e) => setPunchSound(e.target.checked)}
+                      />
+                      <label
+                        htmlFor="punch-sound-toggle"
+                        className="toggleSwitch"
+                        title={t('punch_sound_effect')}
+                      />
+                    </div>
+                  </div>
+
+                  <p className={`text-[11px] leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
+                    {t('punch_sound_effect_desc')}
+                  </p>
+                </div>
+
+                {/* CSV Hours Rounder Card */}
+                <div
+                  className={`p-4 rounded-xl border transition-colors ${
+                    isDark ? 'bg-slate-700/30 border-slate-700' : 'bg-slate-100/70 border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center space-x-2">
+                      <FileText className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                      <h4 className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                        {t('csv_hour_rounder')}
+                      </h4>
+                    </div>
+
+                    <div className="flex items-center">
+                      <input
+                        id="csv-hour-rounder-toggle"
+                        type="checkbox"
+                        className="toggle-checkbox-input"
+                        checked={csvHourRounder}
+                        onChange={(e) => setCsvHourRounder(e.target.checked)}
+                      />
+                      <label
+                        htmlFor="csv-hour-rounder-toggle"
+                        className="toggleSwitch"
+                        title={t('csv_hour_rounder')}
+                      />
+                    </div>
+                  </div>
+
+                  <p className={`text-[11px] leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
+                    {t('csv_hour_rounder_desc')}
+                  </p>
+                </div>
+
+                {/* Last Name Order Card */}
+                <div
+                  className={`p-4 rounded-xl border transition-colors ${
+                    isDark ? 'bg-slate-700/30 border-slate-700' : 'bg-slate-100/70 border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center space-x-2">
+                      <UserRound className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                      <h4 className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
+                        {t('last_name_order')}
+                      </h4>
+                    </div>
+
+                    <div className="flex items-center">
+                      <input
+                        id="last-name-order-toggle"
+                        type="checkbox"
+                        className="toggle-checkbox-input"
+                        checked={lastNameOrder}
+                        onChange={(e) => setLastNameOrder(e.target.checked)}
+                      />
+                      <label
+                        htmlFor="last-name-order-toggle"
+                        className="toggleSwitch"
+                        title={t('last_name_order')}
+                      />
+                    </div>
+                  </div>
+
+                  <p className={`text-[11px] leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
+                    {t('last_name_order_desc')}
                   </p>
                 </div>
 
