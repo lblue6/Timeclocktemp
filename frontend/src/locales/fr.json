@@ -28,7 +28,7 @@
   "admin_portal": "Portail d'Administration",
   "kiosk_mode": "Terminal de Pointage",
   "admin_access": "Accès Administrateur",
-  "enter_admin_pin": "Entrez le NIP Administrateur (Défaut : 1234)",
+  "enter_admin_pin": "Entrez le NIP Administrateur",
   "unlock": "Déverrouiller",
   "invalid_credentials": "Numéro de badge ou NIP invalide.",
   "pins_do_not_match": "Le nouveau NIP et la confirmation ne correspondent pas.",

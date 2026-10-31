@@ -28,7 +28,7 @@
   "admin_portal": "Admin Portal",
   "kiosk_mode": "Time Clock Terminal",
   "admin_access": "Admin Access",
-  "enter_admin_pin": "Enter Admin PIN (Default: 1234)",
+  "enter_admin_pin": "Enter Admin PIN",
   "unlock": "Unlock",
   "invalid_credentials": "Invalid Badge Number or PIN.",
   "pins_do_not_match": "New PIN and Verify PIN do not match.",

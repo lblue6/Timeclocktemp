@@ -28,7 +28,7 @@
   "admin_portal": "Portal de Administración",
   "kiosk_mode": "Terminal de Fichaje",
   "admin_access": "Acceso Administrativo",
-  "enter_admin_pin": "Ingrese el PIN de Administrador (Defecto: 1234)",
+  "enter_admin_pin": "Ingrese el PIN de Administrador",
   "unlock": "Desbloquear",
   "invalid_credentials": "Número de Tarjeta o PIN incorrecto.",
   "pins_do_not_match": "El nuevo PIN y su verificación no coinciden.",
