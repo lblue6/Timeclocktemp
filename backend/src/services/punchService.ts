@@ -731,6 +731,19 @@ export class PunchService {
    * - Friday Overtime: squared to 10 hours
    * - Saturday Overtime: squared to 7 hours
    */
+  /**
+   * Generates standardized payroll CSV export formatted identically to the master template
+   * ("Carlos Gomez-Angarita Timecard.numbers").
+   *
+   * Headers (10 columns):
+   * Employee Name,Badge Number,Selected Day / Period Hours,Regular Hours (Standard 40h),
+   * Friday Overtime (Standard 10h),Saturday Overtime (Standard 7h),Total Overtime Hours,
+   * Week Hours (Mon-Sun),Reference Week,Notes
+   *
+   * Export modes:
+   * - Single employee (filters.employeeId): outputs the 10 headers and exactly 1 row for that employee.
+   * - All employees: outputs the 10 headers, all active employees in badge order, and a final summary row.
+   */
   public static exportTimecardsCsv(filters: {
     employeeId?: number;
     date?: string;
@@ -740,7 +753,17 @@ export class PunchService {
     const settings = SettingsService.getSettings();
     const useCsvRounder = settings.csvHourRounder !== false;
     const report = PunchService.getTimecards(filters);
-    const allShiftsReport = PunchService.getTimecards({ employeeId: filters.employeeId });
+
+    // Determine reference week based on date or startDate or today's local date
+    const refDateForWeek = filters.date || filters.startDate || formatLocalDate(new Date());
+    const refWeek = getWeekRange(refDateForWeek);
+
+    // Fetch shifts for the entire reference week to calculate weekly breakdown accurately
+    const weeklyShiftsReport = PunchService.getTimecards({
+      employeeId: filters.employeeId,
+      startDate: refWeek.weekStart,
+      endDate: refWeek.weekEnd,
+    });
 
     /**
      * Rounds a single shift's worked hours to standard whole payroll hours when Csv Hour Rounder is enabled:
@@ -772,7 +795,8 @@ export class PunchService {
      */
     const getEmpWeekBreakdown = (
       employeeId: number,
-      dateStr: string
+      weekStart: string,
+      weekEnd: string
     ): {
       regularHours: number;
       fridayOtHours: number;
@@ -781,13 +805,12 @@ export class PunchService {
       totalWeekHours: number;
       weekRangeLabel: string;
     } => {
-      const { weekStart, weekEnd } = getWeekRange(dateStr);
       let rawMonThuSum = 0;
       let roundedMonThuSum = 0;
       let fridayHours = 0;
       let saturdayHours = 0;
 
-      for (const sh of allShiftsReport.shifts) {
+      for (const sh of weeklyShiftsReport.shifts) {
         if (sh.employeeId === employeeId && sh.date >= weekStart && sh.date <= weekEnd) {
           const hrs = sh.hoursWorked || 0;
           if (hrs <= 0) continue;
@@ -821,8 +844,7 @@ export class PunchService {
         };
       }
 
-      // Square Monday–Thursday regular hours to 40h whenever the employee completed the 40h regular schedule
-      // (e.g. if unrounded minutes produced 42.11h, it squares cleanly to 40 regular hours)
+      // Standard payroll rounding (40h reg / 10h Fri OT / 7h Sat OT)
       const regularHours =
         rawMonThuSum >= 38 || roundedMonThuSum >= 40 ? 40 : Math.min(40, Math.round(roundedMonThuSum));
       const fridayOtHours = fridayHours >= 9 && fridayHours <= 11 ? 10 : Math.round(fridayHours);
@@ -841,114 +863,63 @@ export class PunchService {
     };
 
     const formatCsvNum = (val: number): string =>
-      useCsvRounder ? String(Math.round(val)) : val.toFixed(2);
-
-    const statusLabels: Record<ShiftStatus, string> = {
-      IN_PROGRESS: 'Working',
-      LATE: 'Late',
-      COMPLETED: 'Completed',
-      OFF: 'Off',
-      VACATION: 'Vacation',
-    };
+      useCsvRounder ? val.toFixed(1) : val.toFixed(2);
 
     const headers = [
       'Employee Name',
       'Badge Number',
-      'Date',
-      'Sign In (Clock In)',
-      'Sign Out (Clock Out)',
-      'Hours Worked',
-      'Regular Hours',
-      'Overtime Hours',
+      'Selected Day / Period Hours',
+      'Regular Hours (Standard 40h)',
+      'Friday Overtime (Standard 10h)',
+      'Saturday Overtime (Standard 7h)',
+      'Total Overtime Hours',
       'Week Hours (Mon-Sun)',
-      'Week Period',
-      'Status',
+      'Reference Week',
       'Notes',
     ];
 
-    const rows = report.shifts.map((s) => {
-      const inStr = s.clockInTime
-        ? new Date(s.clockInTime).toLocaleTimeString('en-US', {
-            timeZone: DEFAULT_TIMEZONE,
-            hour: 'numeric',
-            minute: '2-digit',
-            hour12: true,
-          })
-        : 'N/A';
-      const outStr = s.clockOutTime
-        ? new Date(s.clockOutTime).toLocaleTimeString('en-US', {
-            timeZone: DEFAULT_TIMEZONE,
-            hour: 'numeric',
-            minute: '2-digit',
-            hour12: true,
-          })
-        : s.status === 'OFF' || s.status === 'VACATION'
-        ? 'N/A'
-        : 'Working (In Progress)';
+    // Determine active employee list to export
+    let employeesToExport: Array<{
+      id: number;
+      badgeNumber: string;
+      displayName: string;
+    }> = [];
 
-      const roundedDayHours = getStandardRoundedShiftHours(s.hoursWorked, s.date);
-      const isFri = isFridayInZone(s.date, DEFAULT_TIMEZONE);
-      const isSat = isSaturdayInZone(s.date, DEFAULT_TIMEZONE);
-      const dayRegularHours = isFri || isSat ? 0 : Math.min(10, roundedDayHours);
-      const dayOvertimeHours = isFri || isSat ? roundedDayHours : Math.max(0, roundedDayHours - 10);
-
-      const empWeek = getEmpWeekBreakdown(s.employeeId, s.date);
-
-      return [
-        `"${s.employeeName.replace(/"/g, '""')}"`,
-        `"${s.badgeNumber}"`,
-        `"${s.date}"`,
-        `"${inStr}"`,
-        `"${outStr}"`,
-        formatCsvNum(roundedDayHours),
-        formatCsvNum(dayRegularHours),
-        formatCsvNum(dayOvertimeHours),
-        formatCsvNum(empWeek.totalWeekHours),
-        `"${empWeek.weekRangeLabel}"`,
-        statusLabels[s.status] || s.status,
-        `"${(s.notes || '').replace(/"/g, '""')}"`,
-      ];
-    });
-
-    // Build per-employee standardized payroll summary (Regular 40h, Friday OT 10h, Saturday OT 7h, Total Week Hours)
-    const refDateForWeek = filters.date || filters.startDate || formatLocalDate(new Date());
-    const refWeek = getWeekRange(refDateForWeek);
-    const employeeSummaryMap = new Map<
-      number,
-      {
-        employeeName: string;
-        badgeNumber: string;
-        periodHours: number;
-        regularHours: number;
-        fridayOtHours: number;
-        saturdayOtHours: number;
-        totalOtHours: number;
-        weekHours: number;
-      }
-    >();
-
-    for (const s of report.shifts) {
-      if (!employeeSummaryMap.has(s.employeeId)) {
-        const empWeek = getEmpWeekBreakdown(s.employeeId, refDateForWeek);
-        employeeSummaryMap.set(s.employeeId, {
-          employeeName: s.employeeName,
-          badgeNumber: s.badgeNumber,
-          periodHours: 0,
-          regularHours: empWeek.regularHours,
-          fridayOtHours: empWeek.fridayOtHours,
-          saturdayOtHours: empWeek.saturdayOtHours,
-          totalOtHours: empWeek.totalOtHours,
-          weekHours: empWeek.totalWeekHours,
+    if (filters.employeeId) {
+      const emp = EmployeeService.getById(filters.employeeId);
+      if (emp) {
+        const displayName = settings.lastNameOrder
+          ? `${emp.lastName} ${emp.firstName}`
+          : `${emp.firstName} ${emp.lastName}`;
+        employeesToExport.push({
+          id: emp.id,
+          badgeNumber: emp.badgeNumber,
+          displayName,
+        });
+      } else if (report.shifts.length > 0) {
+        const firstShift = report.shifts[0];
+        employeesToExport.push({
+          id: firstShift.employeeId,
+          badgeNumber: firstShift.badgeNumber,
+          displayName: firstShift.employeeName,
         });
       }
-      const entry = employeeSummaryMap.get(s.employeeId)!;
-      entry.periodHours += getStandardRoundedShiftHours(s.hoursWorked || 0, s.date);
+    } else {
+      const allActive = EmployeeService.getAll(undefined, true);
+      allActive.sort((a, b) => a.badgeNumber.localeCompare(b.badgeNumber));
+      employeesToExport = allActive.map((e) => {
+        const displayName = settings.lastNameOrder
+          ? `${e.lastName} ${e.firstName}`
+          : `${e.firstName} ${e.lastName}`;
+        return {
+          id: e.id,
+          badgeNumber: e.badgeNumber,
+          displayName,
+        };
+      });
     }
 
-    const sortedSummaries = Array.from(employeeSummaryMap.values()).sort((a, b) =>
-      a.badgeNumber.localeCompare(b.badgeNumber)
-    );
-
+    const rows: string[][] = [];
     let totalPeriodAll = 0;
     let totalRegularAll = 0;
     let totalFridayOtAll = 0;
@@ -956,49 +927,46 @@ export class PunchService {
     let totalOtAll = 0;
     let totalWeekAll = 0;
 
-    const summaryLines: string[] = [
-      '',
-      useCsvRounder
-        ? '"=== SUMMARY BY EMPLOYEE (STANDARD PAYROLL ROUNDING: 40H REGULAR / 10H FRI OT / 7H SAT OT) ==="'
-        : '"=== SUMMARY BY EMPLOYEE (EXACT UNROUNDED HOURS) ==="',
-      [
-        'Employee Name',
-        'Badge Number',
-        'Selected Day / Period Hours',
-        'Regular Hours (Standard 40h)',
-        'Friday Overtime (Standard 10h)',
-        'Saturday Overtime (Standard 7h)',
-        'Total Overtime Hours',
-        'Week Hours (Mon-Sun)',
-        'Reference Week',
-      ].join(','),
-    ];
+    for (const emp of employeesToExport) {
+      const empShifts = report.shifts.filter((s) => s.employeeId === emp.id);
 
-    for (const item of sortedSummaries) {
-      totalPeriodAll += item.periodHours;
-      totalRegularAll += item.regularHours;
-      totalFridayOtAll += item.fridayOtHours;
-      totalSaturdayOtAll += item.saturdayOtHours;
-      totalOtAll += item.totalOtHours;
-      totalWeekAll += item.weekHours;
+      let empPeriodHours = 0;
+      const notesList: string[] = [];
 
-      summaryLines.push(
-        [
-          `"${item.employeeName.replace(/"/g, '""')}"`,
-          `"${item.badgeNumber}"`,
-          formatCsvNum(item.periodHours),
-          formatCsvNum(item.regularHours),
-          formatCsvNum(item.fridayOtHours),
-          formatCsvNum(item.saturdayOtHours),
-          formatCsvNum(item.totalOtHours),
-          formatCsvNum(item.weekHours),
-          `"${refWeek.weekStart} to ${refWeek.weekEnd}"`,
-        ].join(',')
-      );
+      for (const sh of empShifts) {
+        empPeriodHours += getStandardRoundedShiftHours(sh.hoursWorked || 0, sh.date);
+        if (sh.notes && sh.notes.trim() !== '' && sh.notes.trim() !== 'Off') {
+          notesList.push(sh.notes.trim());
+        }
+      }
+
+      const empNotes = Array.from(new Set(notesList)).join('; ');
+      const empWeek = getEmpWeekBreakdown(emp.id, refWeek.weekStart, refWeek.weekEnd);
+
+      totalPeriodAll += empPeriodHours;
+      totalRegularAll += empWeek.regularHours;
+      totalFridayOtAll += empWeek.fridayOtHours;
+      totalSaturdayOtAll += empWeek.saturdayOtHours;
+      totalOtAll += empWeek.totalOtHours;
+      totalWeekAll += empWeek.totalWeekHours;
+
+      rows.push([
+        `"${emp.displayName.replace(/"/g, '""')}"`,
+        `"${emp.badgeNumber}"`,
+        formatCsvNum(empPeriodHours),
+        formatCsvNum(empWeek.regularHours),
+        formatCsvNum(empWeek.fridayOtHours),
+        formatCsvNum(empWeek.saturdayOtHours),
+        formatCsvNum(empWeek.totalOtHours),
+        formatCsvNum(empWeek.totalWeekHours),
+        `"${empWeek.weekRangeLabel}"`,
+        `"${empNotes.replace(/"/g, '""')}"`,
+      ]);
     }
 
-    summaryLines.push(
-      [
+    // Append a grand total summary row only when exporting all employees
+    if (!filters.employeeId && employeesToExport.length > 0) {
+      rows.push([
         '"TOTAL (ALL LISTED EMPLOYEES)"',
         '""',
         formatCsvNum(totalPeriodAll),
@@ -1008,10 +976,11 @@ export class PunchService {
         formatCsvNum(totalOtAll),
         formatCsvNum(totalWeekAll),
         `"${refWeek.weekStart} to ${refWeek.weekEnd}"`,
-      ].join(',')
-    );
+        '""',
+      ]);
+    }
 
-    return [headers.join(','), ...rows.map((r) => r.join(',')), ...summaryLines].join('\n');
+    return [headers.map((h) => `"${h}"`).join(','), ...rows.map((r) => r.join(',')), ''].join('\n');
   }
 
   /**

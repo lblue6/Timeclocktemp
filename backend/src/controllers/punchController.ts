@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { PunchService } from '../services/punchService';
+import { EmployeeService } from '../services/employeeService';
 import { CreatePunchDTO, UpdatePunchDTO, UpdateShiftDTO } from '../types';
 import { getWeekRange, formatLocalDate } from '../utils/dateUtils';
 
@@ -127,7 +128,19 @@ export class PunchController {
         filenameDates = `${weekStart}_to_${weekEnd}`;
       }
 
-      const empSuffix = employeeId ? `_emp_${employeeId}` : '';
+      let empSuffix = '';
+      if (employeeId) {
+        const emp = EmployeeService.getById(employeeId);
+        if (emp) {
+          const safeName = `${emp.firstName}_${emp.lastName}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+          empSuffix = `_${safeName}`;
+        } else {
+          empSuffix = `_emp_${employeeId}`;
+        }
+      } else {
+        empSuffix = '_all_employees';
+      }
+
       const filename = `surestaff_timecards${empSuffix}_${filenameDates}.csv`;
 
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
