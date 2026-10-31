@@ -189,6 +189,7 @@ export const App: React.FC = () => {
           <PunchScreen
             companyName={settings?.companyName}
             showAdminButton={showAdminButton}
+            punchSoundEnabled={settings?.punchSound !== false}
             onPunchSuccess={(data) => setSuccessData(data)}
             onOpenChangePin={(badge) => setChangePinBadge(badge || '')}
             onOpenAdmin={() => setIsAdminLoginOpen(true)}

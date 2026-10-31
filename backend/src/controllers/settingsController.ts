@@ -35,6 +35,7 @@ export class SettingsController {
         saturdayShiftEndTime,
         csvHourRounder,
         lastNameOrder,
+        punchSound,
       } = req.body;
 
       SettingsService.updateSettings({
@@ -55,6 +56,7 @@ export class SettingsController {
         saturdayShiftEndTime,
         csvHourRounder: csvHourRounder !== undefined ? Boolean(csvHourRounder) : undefined,
         lastNameOrder: lastNameOrder !== undefined ? Boolean(lastNameOrder) : undefined,
+        punchSound: punchSound !== undefined ? Boolean(punchSound) : undefined,
       });
 
       const updated = SettingsService.getSettings();

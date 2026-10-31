@@ -168,4 +168,5 @@ export interface SystemSettings {
   saturdayShiftEndTime: string;
   csvHourRounder: boolean;
   lastNameOrder: boolean;
+  punchSound: boolean;
 }

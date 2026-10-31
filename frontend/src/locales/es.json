@@ -130,6 +130,8 @@
   "duplicate_cooldown_label": "Enfriamiento Anti-Duplicado (Segundos)",
   "csv_hour_rounder": "Redondeo de Horas CSV",
   "last_name_order": "Orden por Apellido",
+  "punch_sound_effect": "Efecto de Sonido de Ponche",
+  "punch_sound_effect_desc": "Reproducir sonido de sello mecánico al registrar entrada o salida",
   "system_language": "Idioma del Sistema",
   "language_helper": "* Establece el idioma activo en la terminal de fichajes y en el Portal de Administración.",
   "automated_rounding": "Redondeo Automático de Fichajes",

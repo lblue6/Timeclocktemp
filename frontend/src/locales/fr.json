@@ -130,6 +130,8 @@
   "duplicate_cooldown_label": "Délai Anti-Doublon (Secondes)",
   "csv_hour_rounder": "Arrondi des Heures CSV",
   "last_name_order": "Ordre par Nom",
+  "punch_sound_effect": "Effet Sonore de Pointage",
+  "punch_sound_effect_desc": "Jouer le son de tampon mécanique lors d'un pointage réussi",
   "system_language": "Langue du Système",
   "language_helper": "* Définit la langue active sur le terminal de pointage et le Portail Admin.",
   "automated_rounding": "Arrondi Automatique des Pointages",

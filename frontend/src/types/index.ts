@@ -118,6 +118,7 @@ export interface SystemSettings {
   saturdayShiftEndTime?: string;
   csvHourRounder?: boolean;
   lastNameOrder?: boolean;
+  punchSound?: boolean;
 }
 
 export type SupportedLanguage = 'en' | 'es' | 'fr';

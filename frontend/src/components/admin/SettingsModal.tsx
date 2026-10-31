@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { SupportedLanguage, SystemSettings } from '../../types';
 import { api } from '../../services/api';
-import { X, Loader2, Settings, ShieldAlert, Eye, EyeOff, RotateCcw, Clock, Tablet, Laptop, Globe, Check } from 'lucide-react';
+import { X, Loader2, Settings, ShieldAlert, Eye, EyeOff, RotateCcw, Clock, Tablet, Laptop, Globe, Check, Volume2 } from 'lucide-react';
 
 interface SettingsModalProps {
   currentSettings: SystemSettings | null;
@@ -62,6 +62,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [lastNameOrder, setLastNameOrder] = useState<boolean>(
     Boolean(currentSettings?.lastNameOrder)
   );
+  const [punchSound, setPunchSound] = useState<boolean>(
+    currentSettings?.punchSound !== undefined ? currentSettings.punchSound : true
+  );
 
   // Punch Time Rounding & Grace Windows states
   const [enablePunchRounding, setEnablePunchRounding] = useState(
@@ -119,6 +122,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         saturdayShiftEndTime: saturdayShiftEndTime.trim(),
         csvHourRounder,
         lastNameOrder,
+        punchSound,
       });
 
       // 2. Update Admin PIN if filled
@@ -442,6 +446,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         />
                       </div>
                     </div>
+                  </div>
+                </div>
+
+                {/* Punch Sound Effect Toggle */}
+                <div
+                  className={`px-3.5 py-2.5 rounded-lg border flex items-center justify-between transition-colors ${
+                    isDark
+                      ? 'bg-slate-700/50 border-slate-600 text-slate-200'
+                      : 'bg-slate-50 border-slate-300 text-slate-800 shadow-2xs'
+                  }`}
+                >
+                  <div className="flex items-center space-x-2.5">
+                    <Volume2 className="w-4 h-4 text-sky-500 flex-shrink-0" />
+                    <div>
+                      <span className={`text-xs font-bold tracking-wide block ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                        {t('punch_sound_effect')}
+                      </span>
+                      <span className="text-[11px] text-slate-400">
+                        {t('punch_sound_effect_desc')}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center">
+                    <input
+                      id="punch-sound-toggle"
+                      type="checkbox"
+                      className="toggle-checkbox-input"
+                      checked={punchSound}
+                      onChange={(e) => setPunchSound(e.target.checked)}
+                    />
+                    <label
+                      htmlFor="punch-sound-toggle"
+                      className="toggleSwitch"
+                      title={t('punch_sound_effect')}
+                    />
                   </div>
                 </div>
 

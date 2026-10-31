@@ -130,6 +130,8 @@
   "duplicate_cooldown_label": "Duplicate Cooldown (Seconds)",
   "csv_hour_rounder": "Csv Hour Rounder",
   "last_name_order": "Last Name Order",
+  "punch_sound_effect": "Punch Sound Effect",
+  "punch_sound_effect_desc": "Play mechanical stamp sound on successful punch",
   "system_language": "System Language",
   "language_helper": "* Sets the active language across the Kiosk punch terminal and Admin Portal.",
   "automated_rounding": "Automated Punch Rounding",

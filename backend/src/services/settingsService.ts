@@ -38,6 +38,7 @@ export class SettingsService {
       saturdayShiftEndTime: map.saturday_shift_end_time || '12:00',
       csvHourRounder: map.csv_hour_rounder !== undefined ? map.csv_hour_rounder === '1' : true,
       lastNameOrder: map.last_name_order === '1',
+      punchSound: map.punch_sound !== undefined ? map.punch_sound === '1' : true,
     };
   }
 
@@ -104,6 +105,9 @@ export class SettingsService {
     }
     if (settings.lastNameOrder !== undefined) {
       updateStmt.run('last_name_order', settings.lastNameOrder ? '1' : '0');
+    }
+    if (settings.punchSound !== undefined) {
+      updateStmt.run('punch_sound', settings.punchSound ? '1' : '0');
     }
   }
 

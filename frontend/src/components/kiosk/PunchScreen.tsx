@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { api } from '../../services/api';
 import { SupportedLanguage, PunchType } from '../../types';
+import { preloadStampSound, playPunchStampSound } from '../../utils/audioUtils';
 import {
   ShieldCheck,
   ChevronDown,
@@ -14,6 +15,7 @@ import {
 interface PunchScreenProps {
   companyName?: string;
   showAdminButton?: boolean;
+  punchSoundEnabled?: boolean;
   onPunchSuccess: (data: {
     formattedTime: string;
     employeeName: string;
@@ -27,6 +29,7 @@ interface PunchScreenProps {
 export const PunchScreen: React.FC<PunchScreenProps> = ({
   companyName,
   showAdminButton = true,
+  punchSoundEnabled = true,
   onPunchSuccess,
   onOpenChangePin,
   onOpenAdmin,
@@ -44,6 +47,10 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
 
   // Live dynamic clock displayed under the company title (e.g. "Wed, Aug 19 5:57 AM")
   const [currentDateTime, setCurrentDateTime] = useState<string>('');
+
+  useEffect(() => {
+    preloadStampSound();
+  }, []);
 
   useEffect(() => {
     const localeTag = language === 'es' ? 'es-ES' : language === 'fr' ? 'fr-FR' : 'en-US';
@@ -100,6 +107,10 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
       const response = await api.createPunch(cleanBadge, cleanPin, undefined, undefined, language);
 
       if (response.success && response.data) {
+        if (punchSoundEnabled) {
+          playPunchStampSound();
+        }
+
         // Broadcast instant cross-tab sync event
         try {
           const channel = new BroadcastChannel('timeclock_sync');
