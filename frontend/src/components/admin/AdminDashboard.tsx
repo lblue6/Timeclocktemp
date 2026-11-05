@@ -571,7 +571,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <p className="text-xs sm:text-sm font-medium tracking-wide">
-            © 2026 LblueinterLab, Inc.
+            © 2026 LblueinterLab, LLC
           </p>
         </div>
       </footer>
