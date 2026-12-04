@@ -7,14 +7,11 @@ import { DeviceService } from '../services/deviceService';
 export class DeviceController {
   public static verify = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const deviceId = req.headers['x-device-id'] as string || req.body.deviceId as string || '';
+      const deviceId = (req.headers['x-device-id'] as string) || (req.body.deviceId as string) || '';
       const requiredRole = req.query.role as any;
 
-      const result = DeviceService.verifyDevice(deviceId, requiredRole);
-      res.json({
-        success: true,
-        data: result,
-      });
+      const result = await DeviceService.verifyDevice(deviceId, requiredRole);
+      res.json({ success: true, data: result });
     } catch (error) {
       next(error);
     }
@@ -31,7 +28,7 @@ export class DeviceController {
         return;
       }
 
-      const result = DeviceService.registerDevice(
+      const result = await DeviceService.registerDevice(
         pairingCode,
         deviceName,
         deviceRole || 'KIOSK',
@@ -51,10 +48,12 @@ export class DeviceController {
 
   public static getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const devices = DeviceService.getAll();
-      const isAuthRequired = DeviceService.isAuthRequired();
-      const isRegistrationLocked = DeviceService.isRegistrationLocked();
-      const pairingCode = DeviceService.getPairingCode();
+      const [devices, isAuthRequired, isRegistrationLocked, pairingCode] = await Promise.all([
+        DeviceService.getAll(),
+        DeviceService.isAuthRequired(),
+        DeviceService.isRegistrationLocked(),
+        DeviceService.getPairingCode(),
+      ]);
 
       res.json({
         success: true,
@@ -70,6 +69,36 @@ export class DeviceController {
     }
   };
 
+  public static assignBranch = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) {
+        res.status(400).json({ success: false, message: 'Invalid device ID.' });
+        return;
+      }
+
+      const rawBranchId = req.body.branchId;
+      const branchId =
+        rawBranchId === null || rawBranchId === undefined || rawBranchId === ''
+          ? null
+          : parseInt(String(rawBranchId), 10);
+
+      if (branchId !== null && isNaN(branchId)) {
+        res.status(400).json({ success: false, message: 'Invalid branch ID.' });
+        return;
+      }
+
+      const device = await DeviceService.assignBranch(id, branchId);
+      res.json({
+        success: true,
+        data: device,
+        message: 'Device branch assignment updated successfully.',
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
   public static revoke = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const id = parseInt(req.params.id, 10);
@@ -78,7 +107,7 @@ export class DeviceController {
         return;
       }
 
-      const revoked = DeviceService.revoke(id);
+      const revoked = await DeviceService.revoke(id);
       if (!revoked) {
         res.status(404).json({ success: false, message: 'Device not found.' });
         return;
@@ -93,7 +122,7 @@ export class DeviceController {
   public static updateSettings = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { requireDeviceAuthorization, pairingCode, lockDeviceRegistration } = req.body;
-      DeviceService.updateSettings(
+      await DeviceService.updateSettings(
         Boolean(requireDeviceAuthorization),
         pairingCode,
         lockDeviceRegistration !== undefined ? Boolean(lockDeviceRegistration) : undefined

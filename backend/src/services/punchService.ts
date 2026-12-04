@@ -1,4 +1,5 @@
-import { db } from '../config/database';
+import { Prisma } from '@prisma/client';
+import { prisma } from '../config/database';
 import {
   CreatePunchDTO,
   UpdatePunchDTO,
@@ -12,6 +13,7 @@ import {
   SystemSettings,
 } from '../types';
 import { EmployeeService } from './employeeService';
+import { DeviceService } from './deviceService';
 import { SSEService } from './sseService';
 import { SettingsService } from './settingsService';
 import {
@@ -28,13 +30,24 @@ import {
 /**
  * Service managing attendance punch records, automatic Sign In/Out transitions,
  * shift duration tracking (accounting for 30m unpaid lunch on full shifts),
- * and payroll timecard reports.
+ * and payroll timecard reports backed by PostgreSQL via Prisma ORM.
  */
 export class PunchService {
   /**
+   * Formats employee display name according to global lastNameOrder setting.
+   */
+  private static formatEmployeeName(
+    firstName: string,
+    lastName: string,
+    lastNameOrder: boolean
+  ): string {
+    return lastNameOrder ? `${lastName} ${firstName}` : `${firstName} ${lastName}`;
+  }
+
+  /**
    * Evaluates whether a Clock In timestamp is considered "Late":
-   * - Monday–Friday: strictly after shiftStartTime (06:00) + signInLateGraceMinutes (5m) = 06:05 AM
-   * - Saturday: strictly after saturdayShiftStartTime (05:00) + signInLateGraceMinutes (5m) = 05:05 AM
+   * - Monday–Friday: strictly after shiftStartTime (06:00) + signInLateGraceMinutes (5m)
+   * - Saturday: strictly after saturdayShiftStartTime (05:00) + signInLateGraceMinutes (5m)
    */
   public static isPunchLate(
     clockInIso: string,
@@ -63,15 +76,13 @@ export class PunchService {
 
   /**
    * Calculates net paid/worked hours from raw duration milliseconds.
-   * For standard full-day shifts (>= 6 hours elapsed, e.g. 6:00 AM to 4:30 PM = 10.5 hrs),
-   * deducts 30 minutes (0.5 hr) for the unpaid lunch break, resulting in exact 10.00 worked hours.
+   * For standard full-day shifts (>= 6 hours elapsed), deducts 30 minutes (0.5 hr) for unpaid lunch.
    */
   public static calculateWorkedHours(durationMs: number): {
     hoursDecimal: number;
     formattedDuration: string;
   } {
     const rawHours = durationMs / (1000 * 60 * 60);
-    // Deduct 30 min (0.5 hr) unpaid lunch for shifts of 6+ hours
     const netHours = rawHours >= 6.0 ? Math.max(0, rawHours - 0.5) : rawHours;
     const hoursDecimal = parseFloat(netHours.toFixed(2));
 
@@ -91,126 +102,98 @@ export class PunchService {
   public static formatElapsedTime(diffSeconds: number, lang: 'en' | 'es' | 'fr' = 'en'): string {
     const s = Math.max(0, diffSeconds);
     if (s < 60) {
-      if (lang === 'es') {
-        return `${s} ${s === 1 ? 'segundo' : 'segundos'}`;
-      }
-      if (lang === 'fr') {
-        return `${s} ${s === 1 ? 'seconde' : 'secondes'}`;
-      }
+      if (lang === 'es') return `${s} ${s === 1 ? 'segundo' : 'segundos'}`;
+      if (lang === 'fr') return `${s} ${s === 1 ? 'seconde' : 'secondes'}`;
       return `${s} ${s === 1 ? 'second' : 'seconds'}`;
-    } else {
-      const mins = Math.floor(s / 60);
-      if (lang === 'es') {
-        return `${mins} ${mins === 1 ? 'minuto' : 'minutos'}`;
-      }
-      if (lang === 'fr') {
-        return `${mins} ${mins === 1 ? 'minute' : 'minutes'}`;
-      }
-      return `${mins} ${mins === 1 ? 'minute' : 'minutes'}`;
     }
+    const mins = Math.floor(s / 60);
+    if (lang === 'es') return `${mins} ${mins === 1 ? 'minuto' : 'minutos'}`;
+    if (lang === 'fr') return `${mins} ${mins === 1 ? 'minute' : 'minutes'}`;
+    return `${mins} ${mins === 1 ? 'minute' : 'minutes'}`;
   }
 
   /**
-   * Records a new attendance punch, automatically detecting whether the employee
-   * is Signing IN (Clock In) or Signing OUT (Clock Out), and calculates worked shift hours.
+   * Records a new attendance punch, automatically detecting Sign IN / Sign OUT transitions
+   * and calculating worked shift hours.
    */
-  public static createPunch(dto: CreatePunchDTO): {
+  public static async createPunch(dto: CreatePunchDTO): Promise<{
     punch: Punch;
     employeeName: string;
     formattedTime: string;
     punchType: PunchType;
     shiftDuration?: string;
-  } {
+  }> {
     const lang = dto.language || 'en';
 
     // 1. Authenticate employee credentials
-    const employee = EmployeeService.verifyCredentials(dto.badgeNumber, dto.pin, lang);
+    const employee = await EmployeeService.verifyCredentials(dto.badgeNumber, dto.pin, lang);
     const now = new Date();
     const nowIso = now.toISOString();
     const nowTime = now.getTime();
-    
-    // Business-timezone-aware calendar day range for Chicago (00:00:00 to 23:59:59)
     const { localDateStr: todayDateStr } = getLocalDayRange(now);
 
-    // 2. Fetch employee's absolute latest punch across all history (Finite State Machine)
-    const lastPunch = db.prepare(`
-      SELECT id, punch_type, punched_at, raw_punched_at, notes
-      FROM punches
-      WHERE employee_id = ?
-      ORDER BY punched_at DESC, id DESC
-      LIMIT 1
-    `).get(employee.id) as { id: number; punch_type: string; punched_at: string; raw_punched_at?: string; notes?: string } | undefined;
+    // 2. Fetch employee's latest punch and settings concurrently
+    const [lastPunch, thresholdRow, minSignOutRow, settings] = await Promise.all([
+      prisma.punch.findFirst({
+        where: { employeeId: employee.id },
+        orderBy: [{ punchedAt: 'desc' }, { id: 'desc' }],
+      }),
+      prisma.setting.findUnique({ where: { key: 'duplicate_punch_threshold_seconds' } }),
+      prisma.setting.findUnique({ where: { key: 'min_sign_out_threshold_seconds' } }),
+      SettingsService.getSettings(),
+    ]);
 
-    // 3. Check rapid duplicate punch within cooldown threshold (e.g. 60 seconds)
-    const thresholdSecondsRow = db.prepare(`
-      SELECT value FROM settings WHERE key = 'duplicate_punch_threshold_seconds'
-    `).get() as { value: string } | undefined;
-    const thresholdSeconds = thresholdSecondsRow ? parseInt(thresholdSecondsRow.value, 10) : 60;
-
+    // 3. Check rapid duplicate punch within cooldown threshold
+    const thresholdSeconds = thresholdRow ? parseInt(thresholdRow.value, 10) : 60;
     if (lastPunch) {
-      const lastPunchTime = new Date(lastPunch.punched_at).getTime();
-      const diffSeconds = Math.floor((nowTime - lastPunchTime) / 1000);
-
+      const diffSeconds = Math.floor((nowTime - lastPunch.punchedAt.getTime()) / 1000);
       if (diffSeconds < thresholdSeconds) {
         const timeText = PunchService.formatElapsedTime(diffSeconds, lang);
-        if (lang === 'es') {
-          throw new Error(`Ya registrado hace ${timeText}.`);
-        } else if (lang === 'fr') {
-          throw new Error(`Déjà enregistré il y a ${timeText}.`);
-        } else {
-          throw new Error(`Already registered ${timeText} ago.`);
-        }
+        if (lang === 'es') throw new Error(`Ya registrado hace ${timeText}.`);
+        if (lang === 'fr') throw new Error(`Déjà enregistré il y a ${timeText}.`);
+        throw new Error(`Already registered ${timeText} ago.`);
       }
     }
 
-    // 4. Retrieve system settings for rounding & minimum locks
-    const settings = SettingsService.getSettings();
+    // 4. Automatic Shift State Detection
+    const isCurrentlyClockedIn = !!(lastPunch && lastPunch.punchType === 'IN');
+    const punchType: PunchType = dto.punchType || (isCurrentlyClockedIn ? 'OUT' : 'IN');
 
-    // 5. Automatic Shift State Detection:
-    // If employee's last punch was 'IN', they are actively clocked in -> Next transition is 'OUT'.
-    // If employee's last punch was 'OUT' (or no history), they are clocked out -> Next transition is 'IN'.
-    const isCurrentlyClockedIn = !!(lastPunch && lastPunch.punch_type === 'IN');
-    let punchType: PunchType = dto.punchType || (isCurrentlyClockedIn ? 'OUT' : 'IN');
-
-    // 6. Strict 1 Shift Per Day Rule (Only applies when starting a NEW shift / Sign IN):
-    // If the employee already completed their shift today (their last punch was an 'OUT'
-    // on today's local business calendar date), block starting another shift until midnight.
-    if (punchType === 'IN' && lastPunch && lastPunch.punch_type === 'OUT') {
-      const lastOutDateStr = formatLocalDate(lastPunch.punched_at);
+    // 5. Strict 1 Shift Per Day Rule
+    if (punchType === 'IN' && lastPunch && lastPunch.punchType === 'OUT') {
+      const lastOutDateStr = formatLocalDate(lastPunch.punchedAt.toISOString());
       if (lastOutDateStr === todayDateStr) {
         if (lang === 'es') {
-          throw new Error('Ya ha completado su turno de hoy (Entrada y Salida registradas). Podrá registrar un nuevo turno a partir de las 12:00 AM de mañana.');
-        } else if (lang === 'fr') {
-          throw new Error("Vous avez déjà terminé votre quart de travail pour aujourd'hui (Entrée et Sortie enregistrées). Vous pourrez enregistrer un nouveau quart à partir de 00h00 demain.");
-        } else {
-          throw new Error('You have already completed your shift (Sign In and Sign Out) for today. New punches will be allowed starting tomorrow at 12:00 AM.');
+          throw new Error(
+            'Ya ha completado su turno de hoy (Entrada y Salida registradas). Podrá registrar un nuevo turno a partir de las 12:00 AM de mañana.'
+          );
         }
+        if (lang === 'fr') {
+          throw new Error(
+            "Vous avez déjà terminé votre quart de travail pour aujourd'hui (Entrée et Sortie enregistrées). Vous pourrez enregistrer un nouveau quart à partir de 00h00 demain."
+          );
+        }
+        throw new Error(
+          'You have already completed your shift (Sign In and Sign Out) for today. New punches will be allowed starting tomorrow at 12:00 AM.'
+        );
       }
     }
 
-    // 7. Locate the matching clock-in punch if Signing OUT
+    // 6. Locate matching Clock IN punch when Signing OUT
     const matchingInPunch = isCurrentlyClockedIn
       ? lastPunch
-      : (db.prepare(`
-          SELECT id, punch_type, punched_at, notes
-          FROM punches
-          WHERE employee_id = ? AND punch_type = 'IN'
-          ORDER BY punched_at DESC, id DESC
-          LIMIT 1
-        `).get(employee.id) as { id: number; punch_type: string; punched_at: string; notes?: string } | undefined);
+      : await prisma.punch.findFirst({
+          where: { employeeId: employee.id, punchType: 'IN' },
+          orderBy: [{ punchedAt: 'desc' }, { id: 'desc' }],
+        });
 
-    // 8. If attempting Sign OUT, enforce the 1-Hour Minimum Lock since Clock IN
+    // 7. Enforce 1-Hour Minimum Lock before Sign OUT
     if (punchType === 'OUT' && matchingInPunch) {
-      const inPunchTime = new Date(matchingInPunch.punched_at).getTime();
-      const elapsedSeconds = Math.floor((nowTime - inPunchTime) / 1000);
-
-      const minSignOutThresholdRow = db.prepare(`
-        SELECT value FROM settings WHERE key = 'min_sign_out_threshold_seconds'
-      `).get() as { value: string } | undefined;
-      const minSignOutThreshold = minSignOutThresholdRow ? parseInt(minSignOutThresholdRow.value, 10) : 3600;
+      const elapsedSeconds = Math.floor((nowTime - matchingInPunch.punchedAt.getTime()) / 1000);
+      const minSignOutThreshold = minSignOutRow ? parseInt(minSignOutRow.value, 10) : 3600;
 
       if (elapsedSeconds < minSignOutThreshold) {
-        const inTimeFormatted = new Date(matchingInPunch.punched_at).toLocaleTimeString('en-US', {
+        const inTimeFormatted = matchingInPunch.punchedAt.toLocaleTimeString('en-US', {
           timeZone: DEFAULT_TIMEZONE,
           hour: 'numeric',
           minute: '2-digit',
@@ -222,93 +205,98 @@ export class PunchService {
           throw new Error(
             `Ya registró Entrada a las ${inTimeFormatted}. La Salida está bloqueada por al menos 1 hora (quedan ${remainingMinutes} min).`
           );
-        } else if (lang === 'fr') {
+        }
+        if (lang === 'fr') {
           throw new Error(
             `Entrée déjà enregistrée à ${inTimeFormatted}. La sortie est verrouillée pendant au moins 1 heure (reste ${remainingMinutes} min).`
           );
-        } else {
-          throw new Error(
-            `Already Signed In at ${inTimeFormatted}. Sign Out is locked for at least 1 hour (${remainingMinutes} min remaining).`
-          );
         }
+        throw new Error(
+          `Already Signed In at ${inTimeFormatted}. Sign Out is locked for at least 1 hour (${remainingMinutes} min remaining).`
+        );
       }
     }
 
-    // 9. Apply Punch Rounding & Grace Windows in America/Chicago timezone
+    // 8. Apply Punch Rounding & Grace Windows
     const roundingResult = applyPunchRounding(now, punchType, settings, DEFAULT_TIMEZONE);
-    const effectiveIso = roundingResult.effectiveIso;
+    const effectiveDate = new Date(roundingResult.effectiveIso);
+    const effectiveIso = effectiveDate.toISOString();
     const rawIso = nowIso;
 
-    let shiftDuration: string | undefined = undefined;
+    let shiftDuration: string | undefined;
     let notes = dto.notes;
 
     if (punchType === 'OUT' && matchingInPunch) {
-      const durationMs = Math.max(0, new Date(effectiveIso).getTime() - new Date(matchingInPunch.punched_at).getTime());
+      const durationMs = Math.max(0, effectiveDate.getTime() - matchingInPunch.punchedAt.getTime());
       const { hoursDecimal, formattedDuration } = PunchService.calculateWorkedHours(durationMs);
 
       shiftDuration = `${hoursDecimal} hrs`;
       if (!notes) {
-        if (roundingResult.isRounded) {
-          notes = `Sign Out (${formattedDuration} - ${hoursDecimal} hrs worked - Snapped to ${roundingResult.targetTimeStr})`;
-        } else {
-          notes = `Sign Out (${formattedDuration} - ${hoursDecimal} hrs worked)`;
-        }
+        notes = roundingResult.isRounded
+          ? `Sign Out (${formattedDuration} - ${hoursDecimal} hrs worked - Snapped to ${roundingResult.targetTimeStr})`
+          : `Sign Out (${formattedDuration} - ${hoursDecimal} hrs worked)`;
       }
-    } else if (punchType === 'IN') {
-      if (!notes) {
-        if (roundingResult.isRounded) {
-          notes = `Sign In (Snapped to ${roundingResult.targetTimeStr})`;
-        } else {
-          notes = 'Sign In';
-        }
-      }
+    } else if (punchType === 'IN' && !notes) {
+      notes = roundingResult.isRounded ? `Sign In (Snapped to ${roundingResult.targetTimeStr})` : 'Sign In';
     }
 
-    // 10. Save punch record into SQLite with both effective and raw timestamps
-    const insertStmt = db.prepare(`
-      INSERT INTO punches (employee_id, badge_number, punch_type, punched_at, raw_punched_at, notes)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `);
+    // 9. Resolve historical branch & work area snapshot (Priority: explicit DTO -> Kiosk Device -> Employee Home Branch)
+    const deviceBranchId = await DeviceService.getBranchIdByDeviceToken(dto.deviceId);
+    const resolvedBranchId = dto.branchId ?? deviceBranchId ?? employee.homeBranchId ?? null;
+    const resolvedWorkArea = dto.workArea?.trim() || employee.workArea || 'General';
 
-    const result = insertStmt.run(
-      employee.id,
-      employee.badgeNumber,
-      punchType,
-      effectiveIso,
-      rawIso,
-      notes || null
-    );
+    // 10. Atomically save punch and clear any manual shift override for today
+    const createdPunch = await prisma.$transaction(async (tx) => {
+      const inserted = await tx.punch.create({
+        data: {
+          employeeId: employee.id,
+          badgeNumber: employee.badgeNumber,
+          punchType,
+          punchedAt: effectiveDate,
+          rawPunchedAt: now,
+          branchId: resolvedBranchId,
+          workArea: resolvedWorkArea,
+          notes: notes || null,
+        },
+        include: { branch: true },
+      });
 
-    // Clear any manual override for today when a live kiosk punch occurs so automatic rules apply cleanly
-    db.prepare(`
-      DELETE FROM shift_overrides
-      WHERE employee_id = ? AND shift_date = ?
-    `).run(employee.id, todayDateStr);
+      await tx.shiftOverride.deleteMany({
+        where: {
+          employeeId: employee.id,
+          shiftDate: todayDateStr,
+        },
+      });
 
-    // 11. Format return display time in business timezone
-    const dateObj = new Date(effectiveIso);
-    const formattedTime = dateObj.toLocaleTimeString('en-US', {
+      return inserted;
+    });
+
+    const formattedTime = effectiveDate.toLocaleTimeString('en-US', {
       timeZone: DEFAULT_TIMEZONE,
       hour: 'numeric',
       minute: '2-digit',
       hour12: true,
     });
 
+    const employeeName = `${employee.firstName} ${employee.lastName}`;
     const punch: Punch = {
-      id: Number(result.lastInsertRowid),
+      id: createdPunch.id,
       employeeId: employee.id,
       badgeNumber: employee.badgeNumber,
-      employeeName: `${employee.firstName} ${employee.lastName}`,
+      employeeName,
       punchType,
       punchedAt: effectiveIso,
       rawPunchedAt: rawIso,
-      notes,
+      branchId: createdPunch.branchId ?? null,
+      branchCode: createdPunch.branch?.code ?? null,
+      branchName: createdPunch.branch?.name ?? null,
+      workArea: createdPunch.workArea ?? employee.workArea ?? 'General',
+      notes: createdPunch.notes ?? undefined,
     };
 
-    // Broadcast real-time SSE event to all connected dashboards
     SSEService.broadcast('PUNCH_CREATED', {
       punch,
-      employeeName: `${employee.firstName} ${employee.lastName}`,
+      employeeName,
       formattedTime,
       punchType,
       shiftDuration,
@@ -316,7 +304,7 @@ export class PunchService {
 
     return {
       punch,
-      employeeName: `${employee.firstName} ${employee.lastName}`,
+      employeeName,
       formattedTime,
       punchType,
       shiftDuration,
@@ -326,7 +314,7 @@ export class PunchService {
   /**
    * Retrieves raw punch logs with multi-parameter filtering and pagination.
    */
-  public static getPunches(filters: {
+  public static async getPunches(filters: {
     employeeId?: number;
     badgeNumber?: string;
     date?: string;
@@ -334,179 +322,125 @@ export class PunchService {
     endDate?: string;
     limit?: number;
     offset?: number;
-  }): PunchQueryResult {
-    const settings = SettingsService.getSettings();
-    const nameExpr = settings.lastNameOrder
-      ? `(e.last_name || ' ' || e.first_name)`
-      : `(e.first_name || ' ' || e.last_name)`;
-
-    let query = `
-      SELECT p.id, p.employee_id, p.badge_number, p.punch_type, p.punched_at, p.raw_punched_at, p.notes,
-             ${nameExpr} AS employee_name
-      FROM punches p
-      JOIN employees e ON p.employee_id = e.id
-      WHERE 1=1
-    `;
-    let countQuery = `
-      SELECT COUNT(*) as total
-      FROM punches p
-      JOIN employees e ON p.employee_id = e.id
-      WHERE 1=1
-    `;
-
-    const params: any[] = [];
-    const countParams: any[] = [];
+  }): Promise<PunchQueryResult> {
+    const settings = await SettingsService.getSettings();
+    const where: Prisma.PunchWhereInput = {};
 
     if (filters.employeeId) {
-      query += ' AND p.employee_id = ?';
-      countQuery += ' AND p.employee_id = ?';
-      params.push(filters.employeeId);
-      countParams.push(filters.employeeId);
+      where.employeeId = filters.employeeId;
     }
 
     if (filters.badgeNumber) {
-      query += ' AND p.badge_number = ?';
-      countQuery += ' AND p.badge_number = ?';
-      params.push(filters.badgeNumber.trim());
-      countParams.push(filters.badgeNumber.trim());
+      where.badgeNumber = filters.badgeNumber.trim();
     }
 
-    // Exact single date filter (Local Calendar Day: 00:00:00 to 23:59:59)
     if (filters.date) {
       const { startIso, endIso } = getLocalDayRange(filters.date);
-      query += ' AND p.punched_at >= ? AND p.punched_at <= ?';
-      countQuery += ' AND p.punched_at >= ? AND p.punched_at <= ?';
-      params.push(startIso, endIso);
-      countParams.push(startIso, endIso);
-    } else {
+      where.punchedAt = { gte: new Date(startIso), lte: new Date(endIso) };
+    } else if (filters.startDate || filters.endDate) {
+      where.punchedAt = {};
       if (filters.startDate) {
-        const { startIso } = getLocalDayRange(filters.startDate);
-        query += ' AND p.punched_at >= ?';
-        countQuery += ' AND p.punched_at >= ?';
-        params.push(startIso);
-        countParams.push(startIso);
+        where.punchedAt.gte = new Date(getLocalDayRange(filters.startDate).startIso);
       }
-
       if (filters.endDate) {
-        const { endIso } = getLocalDayRange(filters.endDate);
-        query += ' AND p.punched_at <= ?';
-        countQuery += ' AND p.punched_at <= ?';
-        params.push(endIso);
-        countParams.push(endIso);
+        where.punchedAt.lte = new Date(getLocalDayRange(filters.endDate).endIso);
       }
     }
-
-    query += ' ORDER BY p.punched_at DESC';
 
     const limit = filters.limit || 200;
     const offset = filters.offset || 0;
 
-    query += ' LIMIT ? OFFSET ?';
-    params.push(limit, offset);
-
-    const rows = db.prepare(query).all(...params) as any[];
-    const countResult = db.prepare(countQuery).get(...countParams) as { total: number };
+    const [rows, totalCount] = await Promise.all([
+      prisma.punch.findMany({
+        where,
+        include: { employee: true, branch: true },
+        orderBy: { punchedAt: 'desc' },
+        take: limit,
+        skip: offset,
+      }),
+      prisma.punch.count({ where }),
+    ]);
 
     const punches: Punch[] = rows.map((r) => ({
       id: r.id,
-      employeeId: r.employee_id,
-      badgeNumber: r.badge_number,
-      employeeName: r.employee_name,
-      punchType: r.punch_type as PunchType,
-      punchedAt: r.punched_at,
-      rawPunchedAt: r.raw_punched_at || r.punched_at,
-      notes: r.notes,
+      employeeId: r.employeeId,
+      badgeNumber: r.badgeNumber,
+      employeeName: PunchService.formatEmployeeName(
+        r.employee.firstName,
+        r.employee.lastName,
+        settings.lastNameOrder
+      ),
+      punchType: r.punchType as PunchType,
+      punchedAt: r.punchedAt.toISOString(),
+      rawPunchedAt: (r.rawPunchedAt ?? r.punchedAt).toISOString(),
+      branchId: r.branchId ?? null,
+      branchCode: r.branch?.code ?? null,
+      branchName: r.branch?.name ?? null,
+      workArea: r.workArea ?? r.employee.workArea ?? 'General',
+      notes: r.notes ?? undefined,
     }));
 
-    return {
-      punches,
-      totalCount: countResult.total,
-    };
+    return { punches, totalCount };
   }
 
   /**
-   * Consolidates and pairs Sign In / Sign Out punches into clean daily shift records per employee,
-   * incorporating manual status overrides (Working, Late, Completed, Off, Vacation) and automatic
-   * Late (> 6:05 AM) and Off detection.
+   * Consolidates Sign In / Sign Out punches into daily shift records per employee,
+   * incorporating manual status overrides and automatic Late / Off detection.
    */
-  public static getTimecards(filters: {
+  public static async getTimecards(filters: {
     employeeId?: number;
+    branchId?: number;
+    workArea?: string;
     date?: string;
     startDate?: string;
     endDate?: string;
-  }): TimecardReportResult {
-    const settings = SettingsService.getSettings();
-    const nameExpr = settings.lastNameOrder
-      ? `(e.last_name || ' ' || e.first_name)`
-      : `(e.first_name || ' ' || e.last_name)`;
+  }): Promise<TimecardReportResult> {
+    const settings = await SettingsService.getSettings();
 
-    let query = `
-      SELECT p.id, p.employee_id, p.badge_number, p.punch_type, p.punched_at, p.notes,
-             ${nameExpr} AS employee_name
-      FROM punches p
-      JOIN employees e ON p.employee_id = e.id
-      WHERE 1=1
-    `;
-    const params: any[] = [];
+    const punchWhere: Prisma.PunchWhereInput = {};
+    const overrideWhere: Prisma.ShiftOverrideWhereInput = {};
 
     if (filters.employeeId) {
-      query += ' AND p.employee_id = ?';
-      params.push(filters.employeeId);
+      punchWhere.employeeId = filters.employeeId;
+      overrideWhere.employeeId = filters.employeeId;
     }
 
     if (filters.date) {
       const { startIso, endIso } = getLocalDayRange(filters.date);
-      query += ' AND p.punched_at >= ? AND p.punched_at <= ?';
-      params.push(startIso, endIso);
+      punchWhere.punchedAt = { gte: new Date(startIso), lte: new Date(endIso) };
+      overrideWhere.shiftDate = filters.date;
     } else {
-      if (filters.startDate) {
-        const { startIso } = getLocalDayRange(filters.startDate);
-        query += ' AND p.punched_at >= ?';
-        params.push(startIso);
-      }
-
-      if (filters.endDate) {
-        const { endIso } = getLocalDayRange(filters.endDate);
-        query += ' AND p.punched_at <= ?';
-        params.push(endIso);
-      }
-    }
-
-    query += ' ORDER BY p.employee_id ASC, p.punched_at ASC';
-
-    const rows = db.prepare(query).all(...params) as any[];
-
-    // Also query shift_overrides matching the filter criteria
-    let overrideQuery = `
-      SELECT so.employee_id, so.shift_date, so.status, so.notes,
-             e.badge_number, ${nameExpr} AS employee_name
-      FROM shift_overrides so
-      JOIN employees e ON so.employee_id = e.id
-      WHERE 1=1
-    `;
-    const overrideParams: any[] = [];
-
-    if (filters.employeeId) {
-      overrideQuery += ' AND so.employee_id = ?';
-      overrideParams.push(filters.employeeId);
-    }
-    if (filters.date) {
-      overrideQuery += ' AND so.shift_date = ?';
-      overrideParams.push(filters.date);
-    } else {
-      if (filters.startDate) {
-        overrideQuery += ' AND so.shift_date >= ?';
-        overrideParams.push(filters.startDate);
-      }
-      if (filters.endDate) {
-        overrideQuery += ' AND so.shift_date <= ?';
-        overrideParams.push(filters.endDate);
+      if (filters.startDate || filters.endDate) {
+        punchWhere.punchedAt = {};
+        overrideWhere.shiftDate = {};
+        if (filters.startDate) {
+          punchWhere.punchedAt.gte = new Date(getLocalDayRange(filters.startDate).startIso);
+          overrideWhere.shiftDate.gte = filters.startDate;
+        }
+        if (filters.endDate) {
+          punchWhere.punchedAt.lte = new Date(getLocalDayRange(filters.endDate).endIso);
+          overrideWhere.shiftDate.lte = filters.endDate;
+        }
       }
     }
 
-    const overrideRows = db.prepare(overrideQuery).all(...overrideParams) as any[];
+    const [punchRows, overrideRows] = await Promise.all([
+      prisma.punch.findMany({
+        where: punchWhere,
+        include: {
+          branch: true,
+          employee: { include: { homeBranch: true } },
+        },
+        orderBy: [{ employeeId: 'asc' }, { punchedAt: 'asc' }],
+      }),
+      prisma.shiftOverride.findMany({
+        where: overrideWhere,
+        include: {
+          employee: { include: { homeBranch: true } },
+        },
+      }),
+    ]);
 
-    // Group punches & overrides by composite key: `${employee_id}_${date}` in local calendar timezone
     const dailyEmpMap = new Map<
       string,
       {
@@ -514,39 +448,82 @@ export class PunchService {
         employeeName: string;
         badgeNumber: string;
         date: string;
-        punches: any[];
+        branchId?: number | null;
+        branchCode?: string | null;
+        branchName?: string | null;
+        clientCompany?: string | null;
+        workArea?: string | null;
+        punches: Array<{ punchType: string; punchedAt: string; notes?: string | null }>;
         overrideStatus?: ShiftStatus;
         overrideNotes?: string;
       }
     >();
 
-    for (const row of rows) {
-      const dateStr = formatLocalDate(row.punched_at);
-      const key = `${row.employee_id}_${dateStr}`;
+    for (const row of punchRows) {
+      const punchedIso = row.punchedAt.toISOString();
+      const dateStr = formatLocalDate(punchedIso);
+      const key = `${row.employeeId}_${dateStr}`;
+
+      const effectiveBranch = row.branch ?? row.employee.homeBranch ?? null;
+      const effectiveWorkArea = row.workArea || row.employee.workArea || 'General';
 
       if (!dailyEmpMap.has(key)) {
         dailyEmpMap.set(key, {
-          employeeId: row.employee_id,
-          employeeName: row.employee_name,
-          badgeNumber: row.badge_number,
+          employeeId: row.employeeId,
+          employeeName: PunchService.formatEmployeeName(
+            row.employee.firstName,
+            row.employee.lastName,
+            settings.lastNameOrder
+          ),
+          badgeNumber: row.badgeNumber,
           date: dateStr,
+          branchId: effectiveBranch?.id ?? null,
+          branchCode: effectiveBranch?.code ?? null,
+          branchName: effectiveBranch?.name ?? null,
+          clientCompany: row.employee.department || null,
+          workArea: effectiveWorkArea,
           punches: [],
         });
+      } else {
+        // Prefer explicit punch snapshot if present
+        const entry = dailyEmpMap.get(key)!;
+        if (row.branch) {
+          entry.branchId = row.branch.id;
+          entry.branchCode = row.branch.code;
+          entry.branchName = row.branch.name;
+        }
+        if (row.workArea) {
+          entry.workArea = row.workArea;
+        }
       }
-      dailyEmpMap.get(key)!.punches.push(row);
+
+      dailyEmpMap.get(key)!.punches.push({
+        punchType: row.punchType,
+        punchedAt: punchedIso,
+        notes: row.notes,
+      });
     }
 
     for (const ov of overrideRows) {
-      const key = `${ov.employee_id}_${ov.shift_date}`;
+      const key = `${ov.employeeId}_${ov.shiftDate}`;
       if (!dailyEmpMap.has(key)) {
         dailyEmpMap.set(key, {
-          employeeId: ov.employee_id,
-          employeeName: ov.employee_name,
-          badgeNumber: ov.badge_number,
-          date: ov.shift_date,
+          employeeId: ov.employeeId,
+          employeeName: PunchService.formatEmployeeName(
+            ov.employee.firstName,
+            ov.employee.lastName,
+            settings.lastNameOrder
+          ),
+          badgeNumber: ov.employee.badgeNumber,
+          date: ov.shiftDate,
+          branchId: ov.employee.homeBranch?.id ?? null,
+          branchCode: ov.employee.homeBranch?.code ?? null,
+          branchName: ov.employee.homeBranch?.name ?? null,
+          clientCompany: ov.employee.department || null,
+          workArea: ov.employee.workArea || 'General',
           punches: [],
           overrideStatus: ov.status as ShiftStatus,
-          overrideNotes: ov.notes,
+          overrideNotes: ov.notes ?? undefined,
         });
       } else {
         const entry = dailyEmpMap.get(key)!;
@@ -557,7 +534,6 @@ export class PunchService {
       }
     }
 
-    // Ensure all active employees appear on single-day queries or today's roster so absent employees show as OFF
     const targetSingleDate =
       filters.date ||
       (filters.startDate && filters.endDate && filters.startDate === filters.endDate ? filters.startDate : undefined);
@@ -571,21 +547,14 @@ export class PunchService {
     }
 
     if (datesToPopulateRoster.size > 0) {
-      const empNameExpr = settings.lastNameOrder
-        ? `(last_name || ' ' || first_name)`
-        : `(first_name || ' ' || last_name)`;
-      let empQuery = `
-        SELECT id, badge_number, ${empNameExpr} AS employee_name
-        FROM employees
-        WHERE is_active = 1
-      `;
-      const empParams: any[] = [];
-      if (filters.employeeId) {
-        empQuery += ' AND id = ?';
-        empParams.push(filters.employeeId);
-      }
-      empQuery += ' ORDER BY badge_number ASC';
-      const activeEmployees = db.prepare(empQuery).all(...empParams) as any[];
+      const activeEmployees = await prisma.employee.findMany({
+        where: {
+          isActive: true,
+          ...(filters.employeeId ? { id: filters.employeeId } : {}),
+        },
+        include: { homeBranch: true },
+        orderBy: { badgeNumber: 'asc' },
+      });
 
       for (const dStr of datesToPopulateRoster) {
         for (const emp of activeEmployees) {
@@ -593,9 +562,18 @@ export class PunchService {
           if (!dailyEmpMap.has(key)) {
             dailyEmpMap.set(key, {
               employeeId: emp.id,
-              employeeName: emp.employee_name,
-              badgeNumber: emp.badge_number,
+              employeeName: PunchService.formatEmployeeName(
+                emp.firstName,
+                emp.lastName,
+                settings.lastNameOrder
+              ),
+              badgeNumber: emp.badgeNumber,
               date: dStr,
+              branchId: emp.homeBranch?.id ?? null,
+              branchCode: emp.homeBranch?.code ?? null,
+              branchName: emp.homeBranch?.name ?? null,
+              clientCompany: emp.department || null,
+              workArea: emp.workArea || 'General',
               punches: [],
             });
           }
@@ -607,8 +585,17 @@ export class PunchService {
     let totalHours = 0;
     let completedCount = 0;
     let inProgressCount = 0;
+    const normalizedAreaFilter = filters.workArea?.trim().toLowerCase();
 
     for (const [key, group] of dailyEmpMap.entries()) {
+      // Apply optional Branch & Work Area filters before aggregating KPIs
+      if (filters.branchId && group.branchId !== filters.branchId) {
+        continue;
+      }
+      if (normalizedAreaFilter && (group.workArea || '').trim().toLowerCase() !== normalizedAreaFilter) {
+        continue;
+      }
+
       let firstInTime: string | null = null;
       let lastOutTime: string | null = null;
       let dayDurationMs = 0;
@@ -616,37 +603,25 @@ export class PunchService {
       let currentInTime: string | null = null;
 
       for (const p of group.punches) {
-        if (p.punch_type === 'IN') {
-          if (!firstInTime) {
-            firstInTime = p.punched_at;
-          }
-          currentInTime = p.punched_at;
+        if (p.punchType === 'IN') {
+          if (!firstInTime) firstInTime = p.punchedAt;
+          currentInTime = p.punchedAt;
           isCurrentlyIn = true;
-        } else if (p.punch_type === 'OUT') {
-          lastOutTime = p.punched_at;
+        } else if (p.punchType === 'OUT') {
+          lastOutTime = p.punchedAt;
           if (currentInTime) {
-            const inDate = new Date(currentInTime).getTime();
-            const outDate = new Date(p.punched_at).getTime();
-            dayDurationMs += Math.max(0, outDate - inDate);
+            dayDurationMs += Math.max(0, new Date(p.punchedAt).getTime() - new Date(currentInTime).getTime());
             currentInTime = null;
           }
           isCurrentlyIn = false;
         }
       }
 
-      // Calculate consolidated net hours worked for this employee on this date
       const { hoursDecimal, formattedDuration } = PunchService.calculateWorkedHours(dayDurationMs);
-
       const hasPunches = firstInTime !== null || lastOutTime !== null;
       const isCompleted = !isCurrentlyIn && lastOutTime !== null;
       const isLate = firstInTime ? PunchService.isPunchLate(firstInTime, settings) : false;
 
-      // Determine final ShiftStatus:
-      // 1. Respect manual admin override if set
-      // 2. If no Sign In and no Sign Out -> 'OFF'
-      // 3. If Sign In was after 6:05 AM -> 'LATE' (remains 'LATE' even after Sign Out)
-      // 4. If Sign Out completed -> 'COMPLETED'
-      // 5. Otherwise actively working -> 'IN_PROGRESS'
       let status: ShiftStatus;
       if (group.overrideStatus) {
         status = group.overrideStatus;
@@ -664,7 +639,7 @@ export class PunchService {
         status !== 'OFF' && status !== 'VACATION' && (isCompleted || status === 'COMPLETED') && dayDurationMs > 0;
 
       if (status === 'OFF' || status === 'VACATION') {
-        // Off or Vacation: 0 hours worked, not counted as active/completed shift
+        // 0 worked hours
       } else if (isCompleted || status === 'COMPLETED') {
         completedCount++;
         totalHours += hoursDecimal;
@@ -673,17 +648,11 @@ export class PunchService {
       }
 
       let displayDuration = '--';
-      if (status === 'VACATION') {
-        displayDuration = 'Vacation';
-      } else if (status === 'OFF') {
-        displayDuration = 'Off';
-      } else if (hasCompletedHours) {
-        displayDuration = formattedDuration;
-      } else if (status === 'COMPLETED') {
-        displayDuration = '0h 00m';
-      } else {
-        displayDuration = 'In Progress';
-      }
+      if (status === 'VACATION') displayDuration = 'Vacation';
+      else if (status === 'OFF') displayDuration = 'Off';
+      else if (hasCompletedHours) displayDuration = formattedDuration;
+      else if (status === 'COMPLETED') displayDuration = '0h 00m';
+      else displayDuration = 'In Progress';
 
       const defaultNotes =
         status === 'VACATION'
@@ -705,11 +674,15 @@ export class PunchService {
         hoursWorked: hasCompletedHours ? hoursDecimal : 0,
         formattedDuration: displayDuration,
         status,
+        branchId: group.branchId ?? null,
+        branchCode: group.branchCode ?? null,
+        branchName: group.branchName ?? null,
+        clientCompany: group.clientCompany ?? null,
+        workArea: group.workArea ?? 'General',
         notes: group.overrideNotes || defaultNotes,
       });
     }
 
-    // Sort newest date and badge number
     shifts.sort((a, b) => {
       const dateDiff = new Date(b.date).getTime() - new Date(a.date).getTime();
       if (dateDiff !== 0) return dateDiff;
@@ -725,86 +698,42 @@ export class PunchService {
   }
 
   /**
-   * Generates a CSV export of timecard shifts and hours worked for payroll processing,
-   * applying standard payroll rounding for all employees:
-   * - Regular Hours (Monday–Thursday): squared to 40 hours (10h/day standard)
-   * - Friday Overtime: squared to 10 hours
-   * - Saturday Overtime: squared to 7 hours
+   * Generates standardized payroll CSV export.
    */
-  /**
-   * Generates standardized payroll CSV export formatted identically to the master template
-   * ("Carlos Gomez-Angarita Timecard.numbers").
-   *
-   * Headers (10 columns):
-   * Employee Name,Badge Number,Selected Day / Period Hours,Regular Hours (Standard 40h),
-   * Friday Overtime (Standard 10h),Saturday Overtime (Standard 7h),Total Overtime Hours,
-   * Week Hours (Mon-Sun),Reference Week,Notes
-   *
-   * Export modes:
-   * - Single employee (filters.employeeId): outputs the 10 headers and exactly 1 row for that employee.
-   * - All employees: outputs the 10 headers, all active employees in badge order, and a final summary row.
-   */
-  public static exportTimecardsCsv(filters: {
+  public static async exportTimecardsCsv(filters: {
     employeeId?: number;
+    branchId?: number;
+    workArea?: string;
     date?: string;
     startDate?: string;
     endDate?: string;
-  }): string {
-    const settings = SettingsService.getSettings();
+  }): Promise<string> {
+    const settings = await SettingsService.getSettings();
     const useCsvRounder = settings.csvHourRounder !== false;
-    const report = PunchService.getTimecards(filters);
-
-    // Determine reference week based on date or startDate or today's local date
     const refDateForWeek = filters.date || filters.startDate || formatLocalDate(new Date());
     const refWeek = getWeekRange(refDateForWeek);
 
-    // Fetch shifts for the entire reference week to calculate weekly breakdown accurately
-    const weeklyShiftsReport = PunchService.getTimecards({
-      employeeId: filters.employeeId,
-      startDate: refWeek.weekStart,
-      endDate: refWeek.weekEnd,
-    });
+    const [report, weeklyShiftsReport] = await Promise.all([
+      PunchService.getTimecards(filters),
+      PunchService.getTimecards({
+        employeeId: filters.employeeId,
+        branchId: filters.branchId,
+        workArea: filters.workArea,
+        startDate: refWeek.weekStart,
+        endDate: refWeek.weekEnd,
+      }),
+    ]);
 
-    /**
-     * Rounds a single shift's worked hours to standard whole payroll hours when Csv Hour Rounder is enabled:
-     * - Saturday full shift (~6.0h to 8.5h) -> 7 hours
-     * - Mon–Fri full shift (~9.0h to 11.5h) -> 10 hours
-     * - Partial shifts -> rounded to nearest whole hour
-     */
     const getStandardRoundedShiftHours = (hoursWorked: number, dateStr: string): number => {
       if (!hoursWorked || hoursWorked <= 0) return 0;
-      if (!useCsvRounder) {
-        return parseFloat(hoursWorked.toFixed(2));
-      }
+      if (!useCsvRounder) return parseFloat(hoursWorked.toFixed(2));
       const isSat = isSaturdayInZone(dateStr, DEFAULT_TIMEZONE);
-      if (isSat && hoursWorked >= 6.0 && hoursWorked <= 8.5) {
-        return 7;
-      }
-      if (!isSat && hoursWorked >= 9.0 && hoursWorked <= 11.5) {
-        return 10;
-      }
+      if (isSat && hoursWorked >= 6.0 && hoursWorked <= 8.5) return 7;
+      if (!isSat && hoursWorked >= 9.0 && hoursWorked <= 11.5) return 10;
       return Math.round(hoursWorked);
     };
 
-    /**
-     * Computes an employee's weekly breakdown (Monday through Sunday).
-     * When Csv Hour Rounder is active:
-     * - regularHours: Monday–Thursday regular hours, squared/capped at 40h (e.g. 42.11h -> 40h)
-     * - fridayOtHours: Friday overtime hours, squared to 10h for a standard Friday shift
-     * - saturdayOtHours: Saturday overtime hours, squared to 7h for a standard Saturday shift
-     */
-    const getEmpWeekBreakdown = (
-      employeeId: number,
-      weekStart: string,
-      weekEnd: string
-    ): {
-      regularHours: number;
-      fridayOtHours: number;
-      saturdayOtHours: number;
-      totalOtHours: number;
-      totalWeekHours: number;
-      weekRangeLabel: string;
-    } => {
+    const getEmpWeekBreakdown = (employeeId: number, weekStart: string, weekEnd: string) => {
       let rawMonThuSum = 0;
       let roundedMonThuSum = 0;
       let fridayHours = 0;
@@ -814,13 +743,10 @@ export class PunchService {
         if (sh.employeeId === employeeId && sh.date >= weekStart && sh.date <= weekEnd) {
           const hrs = sh.hoursWorked || 0;
           if (hrs <= 0) continue;
-
           const shiftHrs = getStandardRoundedShiftHours(hrs, sh.date);
-          if (isSaturdayInZone(sh.date, DEFAULT_TIMEZONE)) {
-            saturdayHours += shiftHrs;
-          } else if (isFridayInZone(sh.date, DEFAULT_TIMEZONE)) {
-            fridayHours += shiftHrs;
-          } else {
+          if (isSaturdayInZone(sh.date, DEFAULT_TIMEZONE)) saturdayHours += shiftHrs;
+          else if (isFridayInZone(sh.date, DEFAULT_TIMEZONE)) fridayHours += shiftHrs;
+          else {
             rawMonThuSum += hrs;
             roundedMonThuSum += shiftHrs;
           }
@@ -844,7 +770,6 @@ export class PunchService {
         };
       }
 
-      // Standard payroll rounding (40h reg / 10h Fri OT / 7h Sat OT)
       const regularHours =
         rawMonThuSum >= 38 || roundedMonThuSum >= 40 ? 40 : Math.min(40, Math.round(roundedMonThuSum));
       const fridayOtHours = fridayHours >= 9 && fridayHours <= 11 ? 10 : Math.round(fridayHours);
@@ -862,12 +787,15 @@ export class PunchService {
       };
     };
 
-    const formatCsvNum = (val: number): string =>
-      useCsvRounder ? val.toFixed(1) : val.toFixed(2);
+    const formatCsvNum = (val: number): string => (useCsvRounder ? val.toFixed(1) : val.toFixed(2));
 
     const headers = [
       'Employee Name',
       'Badge Number',
+      'Branch Code',
+      'Branch Name',
+      'Client Company',
+      'Work Area',
       'Selected Day / Period Hours',
       'Regular Hours (Standard 40h)',
       'Friday Overtime (Standard 10h)',
@@ -878,23 +806,27 @@ export class PunchService {
       'Notes',
     ];
 
-    // Determine active employee list to export
     let employeesToExport: Array<{
       id: number;
       badgeNumber: string;
       displayName: string;
+      branchCode: string;
+      branchName: string;
+      clientCompany: string;
+      workArea: string;
     }> = [];
 
     if (filters.employeeId) {
-      const emp = EmployeeService.getById(filters.employeeId);
+      const emp = await EmployeeService.getById(filters.employeeId);
       if (emp) {
-        const displayName = settings.lastNameOrder
-          ? `${emp.lastName} ${emp.firstName}`
-          : `${emp.firstName} ${emp.lastName}`;
         employeesToExport.push({
           id: emp.id,
           badgeNumber: emp.badgeNumber,
-          displayName,
+          displayName: PunchService.formatEmployeeName(emp.firstName, emp.lastName, settings.lastNameOrder),
+          branchCode: emp.homeBranchCode || '',
+          branchName: emp.homeBranchName || '',
+          clientCompany: emp.department || '',
+          workArea: emp.workArea || 'General',
         });
       } else if (report.shifts.length > 0) {
         const firstShift = report.shifts[0];
@@ -902,21 +834,28 @@ export class PunchService {
           id: firstShift.employeeId,
           badgeNumber: firstShift.badgeNumber,
           displayName: firstShift.employeeName,
+          branchCode: firstShift.branchCode || '',
+          branchName: firstShift.branchName || '',
+          clientCompany: firstShift.clientCompany || '',
+          workArea: firstShift.workArea || 'General',
         });
       }
     } else {
-      const allActive = EmployeeService.getAll(undefined, true);
-      allActive.sort((a, b) => a.badgeNumber.localeCompare(b.badgeNumber));
-      employeesToExport = allActive.map((e) => {
-        const displayName = settings.lastNameOrder
-          ? `${e.lastName} ${e.firstName}`
-          : `${e.firstName} ${e.lastName}`;
-        return {
-          id: e.id,
-          badgeNumber: e.badgeNumber,
-          displayName,
-        };
-      });
+      const allActive = await EmployeeService.getAll(undefined, true, filters.branchId);
+      const areaFilter = filters.workArea?.trim().toLowerCase();
+      const filteredActive = areaFilter
+        ? allActive.filter((e) => (e.workArea || '').trim().toLowerCase() === areaFilter)
+        : allActive;
+      filteredActive.sort((a, b) => a.badgeNumber.localeCompare(b.badgeNumber));
+      employeesToExport = filteredActive.map((e) => ({
+        id: e.id,
+        badgeNumber: e.badgeNumber,
+        displayName: PunchService.formatEmployeeName(e.firstName, e.lastName, settings.lastNameOrder),
+        branchCode: e.homeBranchCode || '',
+        branchName: e.homeBranchName || '',
+        clientCompany: e.department || '',
+        workArea: e.workArea || 'General',
+      }));
     }
 
     const rows: string[][] = [];
@@ -929,9 +868,15 @@ export class PunchService {
 
     for (const emp of employeesToExport) {
       const empShifts = report.shifts.filter((s) => s.employeeId === emp.id);
-
       let empPeriodHours = 0;
       const notesList: string[] = [];
+
+      // Use the latest shift's historical branch/area snapshot if available
+      const latestShift = empShifts[0];
+      const rowBranchCode = latestShift?.branchCode || emp.branchCode;
+      const rowBranchName = latestShift?.branchName || emp.branchName;
+      const rowClientCompany = latestShift?.clientCompany || emp.clientCompany;
+      const rowWorkArea = latestShift?.workArea || emp.workArea;
 
       for (const sh of empShifts) {
         empPeriodHours += getStandardRoundedShiftHours(sh.hoursWorked || 0, sh.date);
@@ -953,6 +898,10 @@ export class PunchService {
       rows.push([
         `"${emp.displayName.replace(/"/g, '""')}"`,
         `"${emp.badgeNumber}"`,
+        `"${rowBranchCode.replace(/"/g, '""')}"`,
+        `"${rowBranchName.replace(/"/g, '""')}"`,
+        `"${rowClientCompany.replace(/"/g, '""')}"`,
+        `"${rowWorkArea.replace(/"/g, '""')}"`,
         formatCsvNum(empPeriodHours),
         formatCsvNum(empWeek.regularHours),
         formatCsvNum(empWeek.fridayOtHours),
@@ -964,10 +913,13 @@ export class PunchService {
       ]);
     }
 
-    // Append a grand total summary row only when exporting all employees
     if (!filters.employeeId && employeesToExport.length > 0) {
       rows.push([
         '"TOTAL (ALL LISTED EMPLOYEES)"',
+        '""',
+        '""',
+        '""',
+        '""',
         '""',
         formatCsvNum(totalPeriodAll),
         formatCsvNum(totalRegularAll),
@@ -986,13 +938,13 @@ export class PunchService {
   /**
    * Generates raw punches CSV export.
    */
-  public static exportToCsv(filters: {
+  public static async exportToCsv(filters: {
     employeeId?: number;
     date?: string;
     startDate?: string;
     endDate?: string;
-  }): string {
-    const result = PunchService.getPunches({
+  }): Promise<string> {
+    const result = await PunchService.getPunches({
       employeeId: filters.employeeId,
       date: filters.date,
       startDate: filters.startDate,
@@ -1017,79 +969,72 @@ export class PunchService {
   /**
    * Updates an existing punch record (admin editing).
    */
-  public static updatePunch(id: number, dto: UpdatePunchDTO): Punch {
-    const existing = db.prepare(`
-      SELECT p.id, p.employee_id, p.badge_number, p.punch_type, p.punched_at, p.raw_punched_at, p.notes,
-             (e.first_name || ' ' || e.last_name) AS employee_name
-      FROM punches p
-      JOIN employees e ON p.employee_id = e.id
-      WHERE p.id = ?
-    `).get(id) as any;
+  public static async updatePunch(id: number, dto: UpdatePunchDTO): Promise<Punch> {
+    const existing = await prisma.punch.findUnique({
+      where: { id },
+      include: { employee: true },
+    });
 
     if (!existing) {
       throw new Error(`Punch record #${id} not found.`);
     }
 
-    let employeeId = existing.employee_id;
-    let badgeNumber = existing.badge_number;
+    let employeeId = existing.employeeId;
+    let badgeNumber = existing.badgeNumber;
 
-    if (dto.employeeId && dto.employeeId !== existing.employee_id) {
-      const emp = EmployeeService.getById(dto.employeeId);
+    if (dto.employeeId && dto.employeeId !== existing.employeeId) {
+      const emp = await EmployeeService.getById(dto.employeeId);
       if (!emp) throw new Error(`Employee #${dto.employeeId} not found.`);
       employeeId = emp.id;
       badgeNumber = emp.badgeNumber;
     }
 
-    const punchType = dto.punchType || existing.punch_type;
-    const punchedAt = dto.punchedAt || existing.punched_at;
-    const rawPunchedAt = dto.rawPunchedAt !== undefined ? dto.rawPunchedAt : (existing.raw_punched_at || existing.punched_at);
-    const notes = dto.notes !== undefined ? dto.notes : existing.notes;
-
-    db.prepare(`
-      UPDATE punches
-      SET employee_id = ?, badge_number = ?, punch_type = ?, punched_at = ?, raw_punched_at = ?, notes = ?
-      WHERE id = ?
-    `).run(employeeId, badgeNumber, punchType, punchedAt, rawPunchedAt, notes, id);
-
-    const updated = db.prepare(`
-      SELECT p.id, p.employee_id, p.badge_number, p.punch_type, p.punched_at, p.raw_punched_at, p.notes,
-             (e.first_name || ' ' || e.last_name) AS employee_name
-      FROM punches p
-      JOIN employees e ON p.employee_id = e.id
-      WHERE p.id = ?
-    `).get(id) as any;
+    const updated = await prisma.punch.update({
+      where: { id },
+      data: {
+        employeeId,
+        badgeNumber,
+        punchType: dto.punchType || existing.punchType,
+        punchedAt: dto.punchedAt ? new Date(dto.punchedAt) : existing.punchedAt,
+        rawPunchedAt:
+          dto.rawPunchedAt !== undefined
+            ? dto.rawPunchedAt
+              ? new Date(dto.rawPunchedAt)
+              : null
+            : existing.rawPunchedAt ?? existing.punchedAt,
+        notes: dto.notes !== undefined ? dto.notes : existing.notes,
+      },
+      include: { employee: true },
+    });
 
     const punch: Punch = {
       id: updated.id,
-      employeeId: updated.employee_id,
-      badgeNumber: updated.badge_number,
-      employeeName: updated.employee_name,
-      punchType: updated.punch_type as PunchType,
-      punchedAt: updated.punched_at,
-      rawPunchedAt: updated.raw_punched_at || updated.punched_at,
-      notes: updated.notes,
+      employeeId: updated.employeeId,
+      badgeNumber: updated.badgeNumber,
+      employeeName: `${updated.employee.firstName} ${updated.employee.lastName}`,
+      punchType: updated.punchType as PunchType,
+      punchedAt: updated.punchedAt.toISOString(),
+      rawPunchedAt: (updated.rawPunchedAt ?? updated.punchedAt).toISOString(),
+      notes: updated.notes ?? undefined,
     };
 
     SSEService.broadcast('PUNCH_UPDATED', { punch });
-
     return punch;
   }
 
   /**
-   * Updates or synchronizes a daily timecard shift (Clock In / Clock Out / Status / Notes) for an employee.
+   * Updates or synchronizes a daily timecard shift atomically inside a PostgreSQL transaction.
    */
-  public static updateShift(dto: UpdateShiftDTO): TimecardShift {
-    const { employeeId, date, clockInTime, clockOutTime, status, notes } = dto;
+  public static async updateShift(dto: UpdateShiftDTO): Promise<TimecardShift> {
+    const { employeeId, date, clockInTime, clockOutTime, status, branchId, workArea, notes } = dto;
 
-    const employee = EmployeeService.getById(employeeId);
+    const employee = await EmployeeService.getById(employeeId);
     if (!employee) {
       throw new Error(`Employee #${employeeId} not found.`);
     }
 
-    // Enforce Option B rule: Future dates only allow scheduling 'OFF' or 'VACATION' (no Sign In / Sign Out hours)
     const todayDateStr = formatLocalDate(new Date());
-    const isFutureDate = date > todayDateStr;
-    if (isFutureDate) {
+    if (date > todayDateStr) {
       if ((status && status !== 'OFF' && status !== 'VACATION') || clockInTime || clockOutTime) {
         throw new Error(
           'Future dates only allow scheduling Off or Vacation status. Sign In and Sign Out times cannot be recorded for future dates.'
@@ -1097,94 +1042,122 @@ export class PunchService {
       }
     }
 
-    const { startIso: dayStart, endIso: dayEnd } = getLocalDayRange(date);
+    const { startIso, endIso } = getLocalDayRange(date);
+    const dayStartDate = new Date(startIso);
+    const dayEndDate = new Date(endIso);
 
-    // Fetch existing punches for this employee on this date
-    const dayPunches = db.prepare(`
-      SELECT id, punch_type, punched_at, notes
-      FROM punches
-      WHERE employee_id = ? AND punched_at >= ? AND punched_at <= ?
-      ORDER BY punched_at ASC
-    `).all(employeeId, dayStart, dayEnd) as any[];
-
-    const inPunch = dayPunches.find((p) => p.punch_type === 'IN');
-    const outPunch = dayPunches.find((p) => p.punch_type === 'OUT');
-
-    const upsertOverrideStmt = db.prepare(`
-      INSERT INTO shift_overrides (employee_id, shift_date, status, notes, updated_at)
-      VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
-      ON CONFLICT(employee_id, shift_date)
-      DO UPDATE SET status = excluded.status, notes = excluded.notes, updated_at = CURRENT_TIMESTAMP
-    `);
-
-    const updateTransaction = db.transaction(() => {
-      // If status is explicitly set to OFF or VACATION, remove day punches and persist override
-      if (status === 'OFF' || status === 'VACATION') {
-        db.prepare(`
-          DELETE FROM punches
-          WHERE employee_id = ? AND punched_at >= ? AND punched_at <= ?
-        `).run(employeeId, dayStart, dayEnd);
-
-        upsertOverrideStmt.run(
+    await prisma.$transaction(async (tx) => {
+      const dayPunches = await tx.punch.findMany({
+        where: {
           employeeId,
-          date,
-          status,
-          notes || (status === 'VACATION' ? 'Vacation' : 'Off')
-        );
+          punchedAt: { gte: dayStartDate, lte: dayEndDate },
+        },
+        orderBy: { punchedAt: 'asc' },
+      });
+
+      const inPunch = dayPunches.find((p) => p.punchType === 'IN');
+      const outPunch = dayPunches.find((p) => p.punchType === 'OUT');
+
+      const effectiveBranchId =
+        branchId !== undefined ? branchId : inPunch?.branchId ?? employee.homeBranchId ?? null;
+      const effectiveWorkArea =
+        workArea !== undefined
+          ? workArea || 'General'
+          : inPunch?.workArea ?? employee.workArea ?? 'General';
+
+      if (status === 'OFF' || status === 'VACATION') {
+        await tx.punch.deleteMany({
+          where: {
+            employeeId,
+            punchedAt: { gte: dayStartDate, lte: dayEndDate },
+          },
+        });
+
+        await tx.shiftOverride.upsert({
+          where: { uq_shift_overrides_emp_date: { employeeId, shiftDate: date } },
+          update: {
+            status,
+            notes: notes || (status === 'VACATION' ? 'Vacation' : 'Off'),
+          },
+          create: {
+            employeeId,
+            shiftDate: date,
+            status,
+            notes: notes || (status === 'VACATION' ? 'Vacation' : 'Off'),
+          },
+        });
         return;
       }
 
       // 1. Handle Clock In Time
       if (clockInTime) {
         if (inPunch) {
-          db.prepare('UPDATE punches SET punched_at = ?, notes = ? WHERE id = ?').run(
-            clockInTime,
-            notes || inPunch.notes,
-            inPunch.id
-          );
+          await tx.punch.update({
+            where: { id: inPunch.id },
+            data: {
+              punchedAt: new Date(clockInTime),
+              branchId: effectiveBranchId,
+              workArea: effectiveWorkArea,
+              notes: notes || inPunch.notes,
+            },
+          });
         } else {
-          db.prepare(`
-            INSERT INTO punches (employee_id, badge_number, punch_type, punched_at, notes)
-            VALUES (?, ?, 'IN', ?, ?)
-          `).run(employee.id, employee.badgeNumber, clockInTime, notes || 'Sign In');
+          await tx.punch.create({
+            data: {
+              employeeId: employee.id,
+              badgeNumber: employee.badgeNumber,
+              punchType: 'IN',
+              punchedAt: new Date(clockInTime),
+              branchId: effectiveBranchId,
+              workArea: effectiveWorkArea,
+              notes: notes || 'Sign In',
+            },
+          });
         }
-      } else if (clockInTime === '') {
-        if (inPunch) {
-          db.prepare('DELETE FROM punches WHERE id = ?').run(inPunch.id);
-        }
+      } else if (clockInTime === '' && inPunch) {
+        await tx.punch.delete({ where: { id: inPunch.id } });
       }
 
       // 2. Handle Clock Out Time
       if (clockOutTime && status !== 'IN_PROGRESS') {
         if (outPunch) {
-          db.prepare('UPDATE punches SET punched_at = ?, notes = ? WHERE id = ?').run(
-            clockOutTime,
-            notes || outPunch.notes,
-            outPunch.id
-          );
+          await tx.punch.update({
+            where: { id: outPunch.id },
+            data: {
+              punchedAt: new Date(clockOutTime),
+              branchId: effectiveBranchId,
+              workArea: effectiveWorkArea,
+              notes: notes || outPunch.notes,
+            },
+          });
         } else {
-          db.prepare(`
-            INSERT INTO punches (employee_id, badge_number, punch_type, punched_at, notes)
-            VALUES (?, ?, 'OUT', ?, ?)
-          `).run(employee.id, employee.badgeNumber, clockOutTime, notes || 'Sign Out');
+          await tx.punch.create({
+            data: {
+              employeeId: employee.id,
+              badgeNumber: employee.badgeNumber,
+              punchType: 'OUT',
+              punchedAt: new Date(clockOutTime),
+              branchId: effectiveBranchId,
+              workArea: effectiveWorkArea,
+              notes: notes || 'Sign Out',
+            },
+          });
         }
-      } else if (clockOutTime === null || clockOutTime === '' || status === 'IN_PROGRESS') {
-        // If clockOutTime is explicitly cleared or status is set to Working (IN_PROGRESS), delete OUT punch
-        if (outPunch) {
-          db.prepare('DELETE FROM punches WHERE id = ?').run(outPunch.id);
-        }
+      } else if ((clockOutTime === null || clockOutTime === '' || status === 'IN_PROGRESS') && outPunch) {
+        await tx.punch.delete({ where: { id: outPunch.id } });
       }
 
       // 3. Persist manual status selection if provided
       if (status) {
-        upsertOverrideStmt.run(employeeId, date, status, notes || null);
+        await tx.shiftOverride.upsert({
+          where: { uq_shift_overrides_emp_date: { employeeId, shiftDate: date } },
+          update: { status, notes: notes || null },
+          create: { employeeId, shiftDate: date, status, notes: notes || null },
+        });
       }
     });
 
-    updateTransaction();
-
-    // Query refreshed shift details for this day
-    const report = PunchService.getTimecards({ employeeId, date });
+    const report = await PunchService.getTimecards({ employeeId, date });
     const shift = report.shifts.find((s) => s.employeeId === employeeId && s.date === date);
 
     if (!shift) {
@@ -1192,33 +1165,40 @@ export class PunchService {
     }
 
     SSEService.broadcast('SHIFT_UPDATED', { shift });
-
     return shift;
   }
 
   /**
    * Deletes a single punch entry (admin correction).
    */
-  public static deletePunch(id: number): boolean {
-    const result = db.prepare('DELETE FROM punches WHERE id = ?').run(id);
-    const success = result.changes > 0;
-    if (success) {
+  public static async deletePunch(id: number): Promise<boolean> {
+    try {
+      await prisma.punch.delete({ where: { id } });
       SSEService.broadcast('PUNCH_DELETED', { punchId: id });
+      return true;
+    } catch (err: any) {
+      if (err?.code === 'P2025') {
+        return false;
+      }
+      throw err;
     }
-    return success;
   }
 
   /**
-   * Resets all historical punches and timecards to start a brand new payroll work cycle.
-   * Preserves all 13 employee accounts, badges, and PINs.
+   * Resets all historical punches and shift overrides to start a new payroll cycle.
+   * Preserves employee accounts, badges, and PINs.
    */
-  public static resetAllPunches(): { deletedCount: number; resetAt: string } {
-    const info = db.prepare('DELETE FROM punches').run();
-    db.prepare('DELETE FROM shift_overrides').run();
+  public static async resetAllPunches(): Promise<{ deletedCount: number; resetAt: string }> {
+    const [deletedPunches] = await prisma.$transaction([
+      prisma.punch.deleteMany(),
+      prisma.shiftOverride.deleteMany(),
+    ]);
+
     const now = new Date().toISOString();
     SSEService.broadcast('PUNCH_RESET', { resetAt: now });
+
     return {
-      deletedCount: info.changes,
+      deletedCount: deletedPunches.count,
       resetAt: now,
     };
   }

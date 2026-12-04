@@ -1,14 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
 import { EmployeeService } from '../services/employeeService';
 import { SettingsService } from '../services/settingsService';
+import { AdminUserService } from '../services/adminUserService';
 
 /**
  * Controller handling PIN changes, validations, and administrative access checks.
  */
 export class AuthController {
-  /**
-   * Endpoint for employees to change their own PIN (Change PIN Screen).
-   */
   public static changePin = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { badgeNumber, currentPin, newPin, verifyPin } = req.body;
@@ -29,7 +27,7 @@ export class AuthController {
         return;
       }
 
-      EmployeeService.changePin(String(badgeNumber), String(currentPin), String(newPin));
+      await EmployeeService.changePin(String(badgeNumber), String(currentPin), String(newPin));
 
       res.json({
         success: true,
@@ -40,35 +38,33 @@ export class AuthController {
     }
   };
 
-  /**
-   * Validates the administrator access PIN.
-   */
   public static verifyAdmin = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { pin } = req.body;
+      const { pin, username } = req.body;
       if (!pin) {
         res.status(400).json({ success: false, message: 'Admin PIN is required.' });
         return;
       }
 
-      const isValid = SettingsService.verifyAdminPin(String(pin));
-      if (!isValid) {
-        res.status(401).json({ success: false, message: 'Incorrect Admin PIN.' });
+      const session = await AdminUserService.authenticate(
+        String(pin),
+        username ? String(username) : undefined
+      );
+      if (!session) {
+        res.status(401).json({ success: false, message: 'Incorrect Admin PIN or credentials.' });
         return;
       }
 
       res.json({
         success: true,
         message: 'Admin access granted.',
+        data: { session },
       });
     } catch (error) {
       next(error);
     }
   };
 
-  /**
-   * Updates Admin PIN.
-   */
   public static updateAdminPin = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { currentPin, newPin } = req.body;
@@ -77,7 +73,7 @@ export class AuthController {
         return;
       }
 
-      SettingsService.updateAdminPin(String(currentPin), String(newPin));
+      await SettingsService.updateAdminPin(String(currentPin), String(newPin));
       res.json({ success: true, message: 'Admin PIN updated successfully.' });
     } catch (error: any) {
       next(error);

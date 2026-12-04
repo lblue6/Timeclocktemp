@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { PunchService } from '../services/punchService';
 import { EmployeeService } from '../services/employeeService';
 import { CreatePunchDTO, UpdatePunchDTO, UpdateShiftDTO } from '../types';
-import { getWeekRange, formatLocalDate } from '../utils/dateUtils';
+import { getWeekRange } from '../utils/dateUtils';
 
 /**
  * Controller handling Time Clock punches, Sign In/Out, history queries, and Timecard payroll exports.
@@ -10,17 +10,15 @@ import { getWeekRange, formatLocalDate } from '../utils/dateUtils';
 export class PunchController {
   public static create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { badgeNumber, pin, punchType, notes, language } = req.body;
+      const { badgeNumber, pin, punchType, notes, language, branchId, workArea } = req.body;
+      const deviceId = (req.headers['x-device-id'] as string) || undefined;
       const lang = (language as 'en' | 'es' | 'fr') || 'en';
 
       if (!badgeNumber || !pin) {
         let msg = 'Both Badge Number and PIN Number are required.';
         if (lang === 'es') msg = 'Por favor ingrese tanto el Número de Tarjeta como el PIN.';
         if (lang === 'fr') msg = 'Veuillez entrer le numéro de badge et le PIN.';
-        res.status(400).json({
-          success: false,
-          message: msg,
-        });
+        res.status(400).json({ success: false, message: msg });
         return;
       }
 
@@ -28,11 +26,14 @@ export class PunchController {
         badgeNumber: String(badgeNumber),
         pin: String(pin),
         punchType,
+        deviceId,
+        branchId: branchId ? parseInt(String(branchId), 10) : undefined,
+        workArea: workArea ? String(workArea) : undefined,
         notes,
         language: lang,
       };
 
-      const result = PunchService.createPunch(dto);
+      const result = await PunchService.createPunch(dto);
 
       let message = `You have successfully created a punch at ${result.formattedTime}`;
       if (result.punchType === 'IN') {
@@ -79,7 +80,7 @@ export class PunchController {
       const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : undefined;
       const offset = req.query.offset ? parseInt(req.query.offset as string, 10) : undefined;
 
-      const result = PunchService.getPunches({
+      const result = await PunchService.getPunches({
         employeeId,
         badgeNumber,
         date,
@@ -98,12 +99,20 @@ export class PunchController {
   public static getTimecards = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const employeeId = req.query.employeeId ? parseInt(req.query.employeeId as string, 10) : undefined;
+      const branchId = req.query.branchId ? parseInt(req.query.branchId as string, 10) : undefined;
+      const workArea = req.query.workArea as string | undefined;
       const date = req.query.date as string | undefined;
       const startDate = req.query.startDate as string | undefined;
       const endDate = req.query.endDate as string | undefined;
 
-      const report = PunchService.getTimecards({ employeeId, date, startDate, endDate });
-
+      const report = await PunchService.getTimecards({
+        employeeId,
+        branchId: branchId && !isNaN(branchId) ? branchId : undefined,
+        workArea,
+        date,
+        startDate,
+        endDate,
+      });
       res.json({ success: true, data: report });
     } catch (error) {
       next(error);
@@ -113,13 +122,21 @@ export class PunchController {
   public static exportTimecardsCsv = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const employeeId = req.query.employeeId ? parseInt(req.query.employeeId as string, 10) : undefined;
+      const branchId = req.query.branchId ? parseInt(req.query.branchId as string, 10) : undefined;
+      const workArea = req.query.workArea as string | undefined;
       const date = req.query.date as string | undefined;
       const startDate = req.query.startDate as string | undefined;
       const endDate = req.query.endDate as string | undefined;
 
-      const csvData = PunchService.exportTimecardsCsv({ employeeId, date, startDate, endDate });
+      const csvData = await PunchService.exportTimecardsCsv({
+        employeeId,
+        branchId: branchId && !isNaN(branchId) ? branchId : undefined,
+        workArea,
+        date,
+        startDate,
+        endDate,
+      });
 
-      // Determine week start and week end dates for the file name
       let filenameDates: string;
       if (startDate && endDate) {
         filenameDates = `${startDate}_to_${endDate}`;
@@ -130,7 +147,7 @@ export class PunchController {
 
       let empSuffix = '';
       if (employeeId) {
-        const emp = EmployeeService.getById(employeeId);
+        const emp = await EmployeeService.getById(employeeId);
         if (emp) {
           const safeName = `${emp.firstName}_${emp.lastName}`.replace(/[^a-zA-Z0-9_-]/g, '_');
           empSuffix = `_${safeName}`;
@@ -158,7 +175,7 @@ export class PunchController {
       const startDate = req.query.startDate as string | undefined;
       const endDate = req.query.endDate as string | undefined;
 
-      const csvData = PunchService.exportToCsv({ employeeId, date, startDate, endDate });
+      const csvData = await PunchService.exportToCsv({ employeeId, date, startDate, endDate });
 
       let filenameDates: string;
       if (startDate && endDate) {
@@ -196,7 +213,7 @@ export class PunchController {
         notes,
       };
 
-      const updatedPunch = PunchService.updatePunch(id, dto);
+      const updatedPunch = await PunchService.updatePunch(id, dto);
       res.json({
         success: true,
         data: updatedPunch,
@@ -209,11 +226,18 @@ export class PunchController {
 
   public static updateShift = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { employeeId, date, clockInTime, clockOutTime, status, notes } = req.body;
+      const { employeeId, date, clockInTime, clockOutTime, status, branchId, workArea, notes } = req.body;
       if (!employeeId || !date) {
         res.status(400).json({ success: false, message: 'Employee ID and date are required to update shift.' });
         return;
       }
+
+      const parsedBranchId =
+        branchId === undefined
+          ? undefined
+          : branchId === null || branchId === ''
+          ? null
+          : parseInt(String(branchId), 10);
 
       const dto: UpdateShiftDTO = {
         employeeId: parseInt(employeeId, 10),
@@ -221,10 +245,12 @@ export class PunchController {
         clockInTime: clockInTime !== undefined ? clockInTime : undefined,
         clockOutTime: clockOutTime !== undefined ? clockOutTime : undefined,
         status: status !== undefined ? status : undefined,
+        branchId: parsedBranchId,
+        workArea: workArea !== undefined ? (workArea ? String(workArea).trim() : null) : undefined,
         notes: notes !== undefined ? notes : undefined,
       };
 
-      const updatedShift = PunchService.updateShift(dto);
+      const updatedShift = await PunchService.updateShift(dto);
       res.json({
         success: true,
         data: updatedShift,
@@ -243,7 +269,7 @@ export class PunchController {
         return;
       }
 
-      const deleted = PunchService.deletePunch(id);
+      const deleted = await PunchService.deletePunch(id);
       if (!deleted) {
         res.status(404).json({ success: false, message: 'Punch record not found.' });
         return;
@@ -257,7 +283,7 @@ export class PunchController {
 
   public static resetHistory = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const result = PunchService.resetAllPunches();
+      const result = await PunchService.resetAllPunches();
       res.json({
         success: true,
         message: `Time clock history reset successfully (${result.deletedCount} punches cleared). New payroll cycle started at ${result.resetAt}.`,

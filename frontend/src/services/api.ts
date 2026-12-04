@@ -1,4 +1,11 @@
 import {
+  AdminSession,
+  AdminUserPublic,
+  CreateAdminUserInput,
+  UpdateAdminUserInput,
+  Branch,
+  CreateBranchInput,
+  UpdateBranchInput,
   Employee,
   CreateEmployeeInput,
   UpdateEmployeeInput,
@@ -128,6 +135,41 @@ export const api = {
     });
   },
 
+  assignDeviceBranch: async (id: number, branchId: number | null) => {
+    return request<{ success: boolean; data: AuthorizedDevice; message: string }>(`/devices/${id}/branch`, {
+      method: 'PUT',
+      body: JSON.stringify({ branchId }),
+    });
+  },
+
+  // =========================================================================
+  // Corporate Branches & Onsite Locations (CRUD)
+  // =========================================================================
+  getBranches: async (activeOnly?: boolean) => {
+    const queryString = activeOnly ? '?activeOnly=true' : '';
+    return request<{ success: boolean; data: Branch[] }>(`/branches${queryString}`);
+  },
+
+  createBranch: async (branch: CreateBranchInput) => {
+    return request<{ success: boolean; data: Branch; message: string }>('/branches', {
+      method: 'POST',
+      body: JSON.stringify(branch),
+    });
+  },
+
+  updateBranch: async (id: number, branch: UpdateBranchInput) => {
+    return request<{ success: boolean; data: Branch; message: string }>(`/branches/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(branch),
+    });
+  },
+
+  deleteBranch: async (id: number) => {
+    return request<{ success: boolean; message: string }>(`/branches/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
   updateDeviceSettings: async (
     requireDeviceAuthorization: boolean,
     pairingCode?: string,
@@ -142,10 +184,11 @@ export const api = {
   // =========================================================================
   // Employee Management (CRUD)
   // =========================================================================
-  getEmployees: async (search?: string, activeOnly?: boolean) => {
+  getEmployees: async (search?: string, activeOnly?: boolean, branchId?: number) => {
     const params = new URLSearchParams();
     if (search) params.append('search', search);
     if (activeOnly) params.append('activeOnly', 'true');
+    if (branchId) params.append('branchId', String(branchId));
     const queryString = params.toString() ? `?${params.toString()}` : '';
 
     return request<{ success: boolean; data: Employee[] }>(`/employees${queryString}`);
@@ -185,9 +228,17 @@ export const api = {
   // =========================================================================
   // Timecards & Worked Hours (Payroll)
   // =========================================================================
-  getTimecards: async (filters: { employeeId?: number; startDate?: string; endDate?: string }) => {
+  getTimecards: async (filters: {
+    employeeId?: number;
+    branchId?: number;
+    workArea?: string;
+    startDate?: string;
+    endDate?: string;
+  }) => {
     const params = new URLSearchParams();
     if (filters.employeeId) params.append('employeeId', String(filters.employeeId));
+    if (filters.branchId) params.append('branchId', String(filters.branchId));
+    if (filters.workArea) params.append('workArea', filters.workArea);
     if (filters.startDate) params.append('startDate', filters.startDate);
     if (filters.endDate) params.append('endDate', filters.endDate);
     const queryString = params.toString() ? `?${params.toString()}` : '';
@@ -202,11 +253,19 @@ export const api = {
     });
   },
 
-  getExportTimecardsCsvUrl: (startDate?: string, endDate?: string, employeeId?: string | number) => {
+  getExportTimecardsCsvUrl: (
+    startDate?: string,
+    endDate?: string,
+    employeeId?: string | number,
+    branchId?: string | number,
+    workArea?: string
+  ) => {
     const params = new URLSearchParams();
     if (startDate) params.append('startDate', startDate);
     if (endDate) params.append('endDate', endDate);
     if (employeeId) params.append('employeeId', String(employeeId));
+    if (branchId) params.append('branchId', String(branchId));
+    if (workArea) params.append('workArea', workArea);
     return `/api/timecards/export?${params.toString()}`;
   },
 
@@ -255,12 +314,36 @@ export const api = {
   },
 
   // =========================================================================
-  // Auth & Settings
+  // Auth, RBAC Admin Users & Settings
   // =========================================================================
-  verifyAdmin: async (pin: string) => {
-    return request<{ success: boolean; message: string }>('/auth/verify-admin', {
+  verifyAdmin: async (pin: string, username?: string) => {
+    return request<{ success: boolean; message: string; data?: { session: AdminSession } }>('/auth/verify-admin', {
       method: 'POST',
-      body: JSON.stringify({ pin }),
+      body: JSON.stringify({ pin, username: username?.trim() || undefined }),
+    });
+  },
+
+  getAdminUsers: async () => {
+    return request<{ success: boolean; data: AdminUserPublic[] }>('/admin-users');
+  },
+
+  createAdminUser: async (payload: CreateAdminUserInput) => {
+    return request<{ success: boolean; data: AdminUserPublic; message: string }>('/admin-users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateAdminUser: async (id: number, payload: UpdateAdminUserInput) => {
+    return request<{ success: boolean; data: AdminUserPublic; message: string }>(`/admin-users/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteAdminUser: async (id: number) => {
+    return request<{ success: boolean; message: string }>(`/admin-users/${id}`, {
+      method: 'DELETE',
     });
   },
 

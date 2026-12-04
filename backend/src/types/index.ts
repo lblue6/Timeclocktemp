@@ -1,7 +1,84 @@
 /**
- * Data models and DTOs for the Employee Time Clock & Management System.
+ * Data models and DTOs for the Employee Time Clock, Management System & Mobile PWA (v2.0).
  * Adheres to strict typing and Clean Architecture principles.
  */
+
+export type BranchType = 'HQ' | 'BRANCH' | 'ONSITE';
+
+export type AdminRole = 'CORPORATE_ADMIN' | 'BRANCH_MANAGER';
+
+export interface AdminUserPublic {
+  id: number;
+  username: string;
+  displayName: string;
+  role: AdminRole;
+  branchId?: number | null;
+  branchCode?: string | null;
+  branchName?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminSession {
+  id: number;
+  username: string;
+  displayName: string;
+  role: AdminRole;
+  branchId: number | null;
+  branchCode: string | null;
+  branchName: string | null;
+}
+
+export interface CreateAdminUserDTO {
+  username: string;
+  displayName: string;
+  pin: string;
+  role: AdminRole;
+  branchId?: number | null;
+  isActive?: boolean;
+}
+
+export interface UpdateAdminUserDTO {
+  displayName?: string;
+  pin?: string;
+  role?: AdminRole;
+  branchId?: number | null;
+  isActive?: boolean;
+}
+
+export interface Branch {
+  id: number;
+  code: string;
+  name: string;
+  type: BranchType;
+  city?: string | null;
+  state?: string | null;
+  address?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateBranchDTO {
+  code: string;
+  name: string;
+  type?: BranchType;
+  city?: string;
+  state?: string;
+  address?: string;
+  isActive?: boolean;
+}
+
+export interface UpdateBranchDTO {
+  code?: string;
+  name?: string;
+  type?: BranchType;
+  city?: string | null;
+  state?: string | null;
+  address?: string | null;
+  isActive?: boolean;
+}
 
 export interface Employee {
   id: number;
@@ -10,8 +87,22 @@ export interface Employee {
   firstName: string;
   lastName: string;
   department: string;
+  industry: string;
   role: string;
+  workArea: string;
+  homeBranchId?: number | null;
+  homeBranchCode?: string | null;
+  homeBranchName?: string | null;
   isActive: boolean;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  avatarUrl?: string | null;
+  hourlyRate?: number | null;
+  overtimeRate?: number | null;
+  hireDate?: string | null;
+  emergencyContact?: string | null;
+  lastLoginAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -22,8 +113,22 @@ export interface EmployeePublic {
   firstName: string;
   lastName: string;
   department: string;
+  industry: string;
   role: string;
+  workArea: string;
+  homeBranchId?: number | null;
+  homeBranchCode?: string | null;
+  homeBranchName?: string | null;
   isActive: boolean;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  avatarUrl?: string | null;
+  hourlyRate?: number | null;
+  overtimeRate?: number | null;
+  hireDate?: string | null;
+  emergencyContact?: string | null;
+  lastLoginAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -34,8 +139,19 @@ export interface CreateEmployeeDTO {
   firstName: string;
   lastName: string;
   department?: string;
+  industry?: string;
   role?: string;
+  workArea?: string;
+  homeBranchId?: number | null;
   isActive?: boolean;
+  email?: string;
+  phone?: string;
+  address?: string;
+  avatarUrl?: string;
+  hourlyRate?: number;
+  overtimeRate?: number;
+  hireDate?: string;
+  emergencyContact?: string;
 }
 
 export interface UpdateEmployeeDTO {
@@ -44,8 +160,19 @@ export interface UpdateEmployeeDTO {
   firstName?: string;
   lastName?: string;
   department?: string;
+  industry?: string;
   role?: string;
+  workArea?: string;
+  homeBranchId?: number | null;
   isActive?: boolean;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  avatarUrl?: string | null;
+  hourlyRate?: number | null;
+  overtimeRate?: number | null;
+  hireDate?: string | null;
+  emergencyContact?: string | null;
 }
 
 export type PunchType = 'IN' | 'OUT' | 'PUNCH';
@@ -58,6 +185,10 @@ export interface Punch {
   punchType: PunchType;
   punchedAt: string;
   rawPunchedAt?: string;
+  branchId?: number | null;
+  branchCode?: string | null;
+  branchName?: string | null;
+  workArea?: string | null;
   notes?: string;
 }
 
@@ -65,6 +196,9 @@ export interface CreatePunchDTO {
   badgeNumber: string;
   pin: string;
   punchType?: PunchType;
+  deviceId?: string;
+  branchId?: number;
+  workArea?: string;
   notes?: string;
   language?: 'en' | 'es' | 'fr';
 }
@@ -75,6 +209,8 @@ export interface UpdatePunchDTO {
   punchType?: PunchType;
   punchedAt?: string;
   rawPunchedAt?: string;
+  branchId?: number | null;
+  workArea?: string | null;
   notes?: string;
 }
 
@@ -86,6 +222,8 @@ export interface UpdateShiftDTO {
   clockInTime?: string;
   clockOutTime?: string;
   status?: ShiftStatus;
+  branchId?: number | null;
+  workArea?: string | null;
   notes?: string;
 }
 
@@ -111,6 +249,11 @@ export interface TimecardShift {
   hoursWorked: number;
   formattedDuration: string;
   status: ShiftStatus;
+  branchId?: number | null;
+  branchCode?: string | null;
+  branchName?: string | null;
+  clientCompany?: string | null;
+  workArea?: string | null;
   notes?: string;
 }
 
@@ -128,6 +271,9 @@ export interface AuthorizedDevice {
   deviceId: string;
   deviceName: string;
   deviceRole: DeviceRole;
+  branchId?: number | null;
+  branchCode?: string | null;
+  branchName?: string | null;
   ipAddress?: string;
   userAgent?: string;
   lastSeenAt: string;
@@ -136,14 +282,14 @@ export interface AuthorizedDevice {
 
 export interface PunchRoundingConfig {
   enablePunchRounding: boolean;
-  shiftStartTime: string; // e.g. "06:00" (Mon-Fri)
-  signInEarlyGraceMinutes: number; // e.g. 10
-  signInLateGraceMinutes: number; // e.g. 5
-  shiftEndTime: string; // e.g. "16:30" (Mon-Fri)
-  signOutEarlyGraceMinutes: number; // e.g. 5
-  signOutLateGraceMinutes: number; // e.g. 10
-  saturdayShiftStartTime?: string; // e.g. "05:00" (Saturday)
-  saturdayShiftEndTime?: string; // e.g. "12:00" (Saturday)
+  shiftStartTime: string;
+  signInEarlyGraceMinutes: number;
+  signInLateGraceMinutes: number;
+  shiftEndTime: string;
+  signOutEarlyGraceMinutes: number;
+  signOutLateGraceMinutes: number;
+  saturdayShiftStartTime?: string;
+  saturdayShiftEndTime?: string;
 }
 
 export interface SystemSettings {
@@ -156,7 +302,6 @@ export interface SystemSettings {
   lockDeviceRegistration: boolean;
   operatingMode?: 'kiosk' | 'admin';
   kioskPairingCode: string;
-  // Punch Time Rounding & Grace Windows
   enablePunchRounding: boolean;
   shiftStartTime: string;
   signInEarlyGraceMinutes: number;

@@ -1,0 +1,73 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100dvh;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: #f4f5f7;
+    color: #0a0a0a;
+  }
+
+  .dark body {
+    background-color: #101316;
+    color: #ffffff;
+  }
+}
+
+@layer components {
+  /**
+   * Branded SureStaff form input with crimson focus border and glowing box-shadow.
+   * Adapts seamlessly to both light and dark themes.
+   */
+  .input-crimson {
+    @apply border border-gray-300 bg-gray-50 text-gray-900 placeholder:text-gray-400 transition-all duration-150;
+  }
+
+  .dark .input-crimson {
+    @apply border-[#2E343B] bg-[#24292E] text-white placeholder:text-neutral-500;
+  }
+
+  .input-crimson:focus {
+    outline: none;
+    background-color: #ffffff;
+    border-color: #b50141;
+    box-shadow: 0 0 0 3.5px rgba(181, 1, 65, 0.25);
+  }
+
+  .dark .input-crimson:focus {
+    background-color: #1d2124;
+    border-color: #e90152;
+    box-shadow: 0 0 0 3.5px rgba(233, 1, 82, 0.32);
+  }
+}
+
+/* Safe area utility helpers for iPhone notch & home indicator in standalone PWA mode */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@keyframes subtlePulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}
+
+.animate-clock-pulse {
+  animation: subtlePulse 2.2s ease-in-out infinite;
+}

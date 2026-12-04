@@ -1,0 +1,227 @@
+// Prisma Schema for Time Clock Temp & Surestaff Mobile PWA (v2.0)
+// Target database: PostgreSQL (Fly Postgres in production, Docker Postgres locally)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// 0. Corporate Branches & Onsite Programs (SURESTAFF Multi-Branch)
+// ==========================================
+model Branch {
+  id        Int      @id @default(autoincrement())
+  code      String   @unique                    // e.g., "HQ-ITA", "BI-01", "CHI-01", "BER-01", "ONS-FDS"
+  name      String                              // e.g., "Blue Island", "Chicago", "Berwyn"
+  type      String   @default("BRANCH")         // HQ | BRANCH | ONSITE
+  city      String?
+  state     String?  @default("IL")
+  address   String?
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employees  Employee[]
+  punches    Punch[]
+  devices    AuthorizedDevice[]
+  adminUsers AdminUser[]
+
+  @@index([isActive], name: "idx_branches_active")
+  @@map("branches")
+}
+
+// ==========================================
+// 0.5 Role-Based Admin Users (Corporate HQ vs. Branch Managers)
+// ==========================================
+model AdminUser {
+  id          Int      @id @default(autoincrement())
+  username    String   @unique
+  displayName String   @map("display_name")
+  pinHash     String   @map("pin_hash")
+  role        String   @default("BRANCH_MANAGER") // CORPORATE_ADMIN | BRANCH_MANAGER
+  branchId    Int?     @map("branch_id")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  branch      Branch?  @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@index([role], name: "idx_admin_users_role")
+  @@index([branchId], name: "idx_admin_users_branch")
+  @@map("admin_users")
+}
+
+// ==========================================
+// 1. Employees (Core Roster + Mobile Portal Fields)
+// ==========================================
+model Employee {
+  id               Int      @id @default(autoincrement())
+  badgeNumber      String   @unique @map("badge_number")
+  pinHash          String   @map("pin_hash")
+  firstName        String   @map("first_name")
+  lastName         String   @map("last_name")
+  department       String   @default("FDS Packaging")
+  industry         String   @default("General")
+  role             String   @default("Production Worker")
+  workArea         String   @default("General") @map("work_area")
+  homeBranchId     Int?     @map("home_branch_id")
+  isActive         Boolean  @default(true) @map("is_active")
+
+  // Extended fields for Mobile PWA Profile & Pay History
+  email            String?  @unique
+  phone            String?
+  address          String?
+  avatarUrl        String?  @map("avatar_url")
+  hourlyRate       Decimal? @map("hourly_rate") @db.Decimal(10, 2)
+  overtimeRate     Decimal? @map("overtime_rate") @db.Decimal(10, 2)
+  hireDate         DateTime? @map("hire_date") @db.Date
+  emergencyContact String?  @map("emergency_contact")
+  lastLoginAt      DateTime? @map("last_login_at") @db.Timestamptz(6)
+
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  homeBranch       Branch?  @relation(fields: [homeBranchId], references: [id], onDelete: SetNull)
+  punches          Punch[]
+  shiftOverrides   ShiftOverride[]
+  refreshTokens    RefreshToken[]
+  payStubs         PayStub[]
+
+  @@index([badgeNumber], name: "idx_employees_badge")
+  @@index([isActive], name: "idx_employees_active")
+  @@index([homeBranchId], name: "idx_employees_home_branch")
+  @@map("employees")
+}
+
+// ==========================================
+// 2. Attendance Punches (Kiosk & Audit Trail)
+// ==========================================
+model Punch {
+  id           Int       @id @default(autoincrement())
+  employeeId   Int       @map("employee_id")
+  badgeNumber  String    @map("badge_number")
+  punchType    String    @default("IN") @map("punch_type")
+  punchedAt    DateTime  @default(now()) @map("punched_at") @db.Timestamptz(6)
+  rawPunchedAt DateTime? @map("raw_punched_at") @db.Timestamptz(6)
+  branchId     Int?      @map("branch_id")
+  workArea     String?   @map("work_area")
+  notes        String?
+
+  employee     Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  branch       Branch?   @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@index([employeeId], name: "idx_punches_employee_id")
+  @@index([punchedAt], name: "idx_punches_punched_at")
+  @@index([employeeId, punchedAt], name: "idx_punches_emp_time")
+  @@index([branchId], name: "idx_punches_branch_id")
+  @@map("punches")
+}
+
+// ==========================================
+// 3. Global System Settings (Key-Value Store)
+// ==========================================
+model Setting {
+  key   String @id
+  value String
+
+  @@map("settings")
+}
+
+// ==========================================
+// 4. Authorized Hardware Devices (Kiosk / Admin Lock)
+// ==========================================
+model AuthorizedDevice {
+  id         Int      @id @default(autoincrement())
+  deviceId   String   @unique @map("device_id")
+  deviceName String   @map("device_name")
+  deviceRole String   @default("KIOSK") @map("device_role")
+  branchId   Int?     @map("branch_id")
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent")
+  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  branch     Branch?  @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@index([deviceId], name: "idx_devices_device_id")
+  @@index([branchId], name: "idx_devices_branch_id")
+  @@map("authorized_devices")
+}
+
+// ==========================================
+// 5. Manual Shift Overrides (Working / Late / Completed / Off / Vacation)
+// ==========================================
+model ShiftOverride {
+  id         Int      @id @default(autoincrement())
+  employeeId Int      @map("employee_id")
+  shiftDate  String   @map("shift_date") // YYYY-MM-DD in business timezone
+  status     String
+  notes      String?
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, shiftDate], name: "uq_shift_overrides_emp_date")
+  @@index([employeeId, shiftDate], name: "idx_shift_overrides_emp_date")
+  @@map("shift_overrides")
+}
+
+// ==========================================
+// 6. Mobile PWA Refresh Tokens (Secure Session Revocation)
+// ==========================================
+model RefreshToken {
+  id         String   @id @default(uuid())
+  employeeId Int      @map("employee_id")
+  tokenHash  String   @unique @map("token_hash")
+  deviceInfo String?  @map("device_info")
+  ipAddress  String?  @map("ip_address")
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId], name: "idx_refresh_tokens_employee")
+  @@map("refresh_tokens")
+}
+
+// ==========================================
+// 7. Payroll Periods & Pay Stubs (Mobile Pay History)
+// ==========================================
+model PayPeriod {
+  id        Int       @id @default(autoincrement())
+  startDate String    @map("start_date") // YYYY-MM-DD
+  endDate   String    @map("end_date")   // YYYY-MM-DD
+  status    String    @default("OPEN")   // OPEN | APPROVED | PAID
+  paidAt    DateTime? @map("paid_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  payStubs  PayStub[]
+
+  @@unique([startDate, endDate], name: "uq_pay_period_range")
+  @@map("pay_periods")
+}
+
+model PayStub {
+  id            Int       @id @default(autoincrement())
+  payPeriodId   Int       @map("pay_period_id")
+  employeeId    Int       @map("employee_id")
+  regularHours  Decimal   @default(0) @map("regular_hours") @db.Decimal(6, 2)
+  overtimeHours Decimal   @default(0) @map("overtime_hours") @db.Decimal(6, 2)
+  hourlyRate    Decimal   @default(0) @map("hourly_rate") @db.Decimal(10, 2)
+  overtimeRate  Decimal   @default(0) @map("overtime_rate") @db.Decimal(10, 2)
+  grossPay      Decimal   @default(0) @map("gross_pay") @db.Decimal(10, 2)
+  notes         String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  payPeriod     PayPeriod @relation(fields: [payPeriodId], references: [id], onDelete: Cascade)
+  employee      Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([payPeriodId, employeeId], name: "uq_pay_stub_period_emp")
+  @@index([employeeId], name: "idx_pay_stubs_employee")
+  @@map("pay_stubs")
+}

@@ -8,7 +8,7 @@ import { SSEService } from '../services/sseService';
 export class SettingsController {
   public static get = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const settings = SettingsService.getSettings();
+      const settings = await SettingsService.getSettings();
       res.json({ success: true, data: settings });
     } catch (error) {
       next(error);
@@ -38,20 +38,26 @@ export class SettingsController {
         punchSound,
       } = req.body;
 
-      SettingsService.updateSettings({
+      await SettingsService.updateSettings({
         companyName,
-        punchSuccessTimeoutSeconds: punchSuccessTimeoutSeconds !== undefined ? parseInt(punchSuccessTimeoutSeconds, 10) : undefined,
-        duplicatePunchThresholdSeconds: duplicatePunchThresholdSeconds !== undefined ? parseInt(duplicatePunchThresholdSeconds, 10) : undefined,
+        punchSuccessTimeoutSeconds:
+          punchSuccessTimeoutSeconds !== undefined ? parseInt(punchSuccessTimeoutSeconds, 10) : undefined,
+        duplicatePunchThresholdSeconds:
+          duplicatePunchThresholdSeconds !== undefined ? parseInt(duplicatePunchThresholdSeconds, 10) : undefined,
         allowSelfPinChange,
         enablePunchRounding: enablePunchRounding !== undefined ? Boolean(enablePunchRounding) : undefined,
         operatingMode: operatingMode === 'admin' ? 'admin' : operatingMode === 'kiosk' ? 'kiosk' : undefined,
         lockDeviceRegistration: lockDeviceRegistration !== undefined ? Boolean(lockDeviceRegistration) : undefined,
         shiftStartTime,
-        signInEarlyGraceMinutes: signInEarlyGraceMinutes !== undefined ? parseInt(signInEarlyGraceMinutes, 10) : undefined,
-        signInLateGraceMinutes: signInLateGraceMinutes !== undefined ? parseInt(signInLateGraceMinutes, 10) : undefined,
+        signInEarlyGraceMinutes:
+          signInEarlyGraceMinutes !== undefined ? parseInt(signInEarlyGraceMinutes, 10) : undefined,
+        signInLateGraceMinutes:
+          signInLateGraceMinutes !== undefined ? parseInt(signInLateGraceMinutes, 10) : undefined,
         shiftEndTime,
-        signOutEarlyGraceMinutes: signOutEarlyGraceMinutes !== undefined ? parseInt(signOutEarlyGraceMinutes, 10) : undefined,
-        signOutLateGraceMinutes: signOutLateGraceMinutes !== undefined ? parseInt(signOutLateGraceMinutes, 10) : undefined,
+        signOutEarlyGraceMinutes:
+          signOutEarlyGraceMinutes !== undefined ? parseInt(signOutEarlyGraceMinutes, 10) : undefined,
+        signOutLateGraceMinutes:
+          signOutLateGraceMinutes !== undefined ? parseInt(signOutLateGraceMinutes, 10) : undefined,
         saturdayShiftStartTime,
         saturdayShiftEndTime,
         csvHourRounder: csvHourRounder !== undefined ? Boolean(csvHourRounder) : undefined,
@@ -59,7 +65,7 @@ export class SettingsController {
         punchSound: punchSound !== undefined ? Boolean(punchSound) : undefined,
       });
 
-      const updated = SettingsService.getSettings();
+      const updated = await SettingsService.getSettings();
       SSEService.broadcast('SETTINGS_UPDATED', updated);
       res.json({ success: true, data: updated, message: 'Settings updated successfully.' });
     } catch (error) {

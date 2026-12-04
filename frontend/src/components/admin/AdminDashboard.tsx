@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { flushSync } from 'react-dom';
 import { useLanguage } from '../../context/LanguageContext';
-import { Employee, Punch, TimecardShift, AuthorizedDevice, SystemSettings } from '../../types';
+import { AdminSession, Branch, Employee, Punch, TimecardShift, AuthorizedDevice, SystemSettings } from '../../types';
 import { api } from '../../services/api';
 import { EmployeeTable } from './EmployeeTable';
 import { EmployeeModal } from './EmployeeModal';
@@ -10,6 +10,7 @@ import { PunchHistoryTable } from './PunchHistoryTable';
 import { PunctualityAnalytics } from './PunctualityAnalytics';
 import { AuthorizedDevicesTable } from './AuthorizedDevicesTable';
 import { SettingsModal } from './SettingsModal';
+import { BranchManagementModal } from './BranchManagementModal';
 import {
   Users,
   Clock,
@@ -23,20 +24,27 @@ import {
   Sun,
   Moon,
   Loader2,
+  Building2,
 } from 'lucide-react';
 
 interface AdminDashboardProps {
+  adminSession?: AdminSession;
   onBackToKiosk: () => void;
+  onSwitchRole?: () => void;
   onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   onSettingsUpdated?: (settings: SystemSettings) => void;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
+  adminSession,
   onBackToKiosk,
+  onSwitchRole,
   onShowToast,
   onSettingsUpdated,
 }) => {
   const { t } = useLanguage();
+  const isCorporateAdmin = !adminSession || adminSession.role === 'CORPORATE_ADMIN';
+  const lockedBranchId = !isCorporateAdmin && adminSession?.branchId ? adminSession.branchId : null;
 
   // Admin Portal Theme (Light / Dark)
   const [adminTheme, setAdminTheme] = useState<'light' | 'dark'>(() => {
@@ -81,6 +89,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [activeTab, setActiveTab] = useState<'timecards' | 'employees' | 'punches' | 'analytics' | 'devices'>('timecards');
 
   // Data States
+  const [branches, setBranches] = useState<Branch[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [punches, setPunches] = useState<Punch[]>([]);
   const [timecards, setTimecards] = useState<TimecardShift[]>([]);
@@ -101,9 +110,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [isEmployeeModalOpen, setIsEmployeeModalOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const [isBranchModalOpen, setIsBranchModalOpen] = useState(false);
   const [resetPinEmployee, setResetPinEmployee] = useState<Employee | null>(null);
   const [newResetPin, setNewResetPin] = useState('');
   const [isResettingPin, setIsResettingPin] = useState(false);
+
+  // Ensure Branch Managers cannot stay on Corporate-only tabs (e.g. Devices)
+  useEffect(() => {
+    if (!isCorporateAdmin && activeTab === 'devices') {
+      setActiveTab('timecards');
+    }
+  }, [isCorporateAdmin, activeTab]);
 
   // Load all dashboard data with optional silent background refresh
   const loadData = async (silent = false) => {
@@ -111,16 +128,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setIsLoading(true);
     }
     try {
-      const [empRes, punchRes, timecardRes, deviceRes, setRes] = await Promise.all([
-        api.getEmployees(searchQuery),
+      const [branchRes, empRes, punchRes, timecardRes, deviceRes, setRes] = await Promise.all([
+        api.getBranches(),
+        api.getEmployees(searchQuery, undefined, lockedBranchId ?? undefined),
         api.getPunches({}),
-        api.getTimecards({}),
+        api.getTimecards({ branchId: lockedBranchId ?? undefined }),
         api.getAuthorizedDevices(),
         api.getSettings(),
       ]);
 
-      setEmployees(empRes.data || []);
-      setPunches(punchRes.data?.punches || []);
+      const scopedEmployees = empRes.data || [];
+      const scopedEmployeeIds = new Set(scopedEmployees.map((e) => e.id));
+      const allPunches = punchRes.data?.punches || [];
+      const scopedPunches = lockedBranchId
+        ? allPunches.filter((p) => scopedEmployeeIds.has(p.employeeId))
+        : allPunches;
+
+      setBranches(branchRes.data || []);
+      setEmployees(scopedEmployees);
+      setPunches(scopedPunches);
       setTimecards(timecardRes.data?.shifts || []);
       setTotalHours(timecardRes.data?.totalHours || 0);
       setCompletedShiftsCount(timecardRes.data?.completedShiftsCount || 0);
@@ -175,6 +201,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       eventSource.addEventListener('PUNCH_DELETED', handleLiveEvent);
       eventSource.addEventListener('PUNCH_RESET', handleLiveEvent);
       eventSource.addEventListener('EMPLOYEE_UPDATED', handleLiveEvent);
+      eventSource.addEventListener('BRANCH_UPDATED', handleLiveEvent);
       eventSource.addEventListener('SETTINGS_UPDATED', handleLiveEvent);
 
       eventSource.onerror = () => {
@@ -205,7 +232,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       clearInterval(fallbackPoll);
     };
-  }, [searchQuery]);
+  }, [searchQuery, lockedBranchId]);
 
   // Employee Actions
   const handleAddEmployee = () => {
@@ -266,13 +293,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const activeEmployees = employees.filter((e) => e.isActive).length;
 
   return (
-    <div className={`min-h-screen flex flex-col overflow-x-hidden ${isDark ? 'dark bg-slate-900 text-slate-100' : 'bg-[#F1F5F9] text-slate-900'}`}>
+    <div className={`min-h-screen flex flex-col overflow-x-hidden surestaff-admin ${isDark ? 'dark bg-[#101316] text-white' : 'bg-[#F1F1F1] text-black'}`}>
+      {/* Top SURESTAFF Brand Accent Line */}
+      <div
+        className="h-1 w-full shrink-0"
+        style={{ background: 'linear-gradient(90deg, #B50141 0%, #E90152 55%, #2E799E 100%)' }}
+      />
+
       {/* Top Navbar */}
       <header
         className={`border-b sticky top-0 z-30 shadow-xs ${
           isDark
-            ? 'bg-[#0B192C] border-slate-800'
-            : 'bg-white border-slate-200/90'
+            ? 'bg-[#181C20] border-[#2E343B]'
+            : 'bg-white border-neutral-200'
         }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
@@ -284,29 +317,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onClick={onBackToKiosk}
                   className={`flex items-center space-x-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors border shrink-0 ${
                     isDark
-                      ? 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-700'
-                      : 'bg-slate-50 hover:bg-sky-50 text-slate-700 hover:text-sky-700 border-slate-300 shadow-2xs'
+                      ? 'bg-[#24292E] hover:bg-[#2E343B] text-neutral-200 border-[#2E343B] hover:border-[#E90152]/40'
+                      : 'bg-[#F8F8F9] hover:bg-[#B50141]/10 text-neutral-800 hover:text-[#B50141] border-neutral-300 hover:border-[#B50141]/30 shadow-2xs'
                   }`}
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span>{t('back_to_terminal')}</span>
                 </button>
-                <div className={`h-7 w-px shrink-0 ${isDark ? 'bg-slate-700' : 'bg-slate-300'}`} />
+                <div className={`h-7 w-px shrink-0 ${isDark ? 'bg-[#2E343B]' : 'bg-neutral-300'}`} />
               </>
             )}
 
-            {/* Official App Icon & Fixed Application Title */}
+            {/* Official App Brand Monogram Icon ("TC") & Fixed Application Title */}
             <div className="flex items-center space-x-2.5 min-w-0">
-              <img
-                src="/assets/timeclock-icon.png"
-                alt="Time Clock Temp Icon"
-                width={44}
-                height={44}
-                className="w-9 h-9 sm:w-11 sm:h-11 object-contain select-none shrink-0"
-              />
+              <div
+                aria-label="Time Clock Temp"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-black border-2 border-[#B50141] text-white font-extrabold text-sm sm:text-base tracking-tight flex items-center justify-center select-none shrink-0 shadow-xs"
+              >
+                TC
+              </div>
               <span
                 className={`text-lg sm:text-2xl font-extrabold tracking-tight truncate ${
-                  isDark ? 'text-white' : 'text-slate-900'
+                  isDark ? 'text-white' : 'text-black'
                 }`}
               >
                 Time Clock Temp
@@ -319,15 +351,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="hidden md:flex items-center mr-2 lg:mr-4">
               <h1
                 className={`text-sm lg:text-base font-bold tracking-tight ${
-                  isDark ? 'text-white' : 'text-slate-900'
+                  isDark ? 'text-white' : 'text-black'
                 }`}
               >
                 {settings?.companyName || t('company_name')}{' '}
                 <span
                   className={
                     isDark
-                      ? 'text-slate-400 font-normal text-xs lg:text-sm'
-                      : 'text-slate-500 font-medium text-xs lg:text-sm'
+                      ? 'text-neutral-400 font-normal text-xs lg:text-sm'
+                      : 'text-neutral-500 font-medium text-xs lg:text-sm'
                   }
                 >
                   | {t('admin_portal')}
@@ -339,26 +371,43 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onClick={toggleTheme}
               className={`p-2 rounded-lg transition-colors flex items-center space-x-1.5 text-xs font-semibold border ${
                 isDark
-                  ? 'text-amber-400 bg-slate-800/60 hover:bg-slate-700 border-slate-700'
-                  : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100 border-slate-300 bg-white shadow-2xs'
+                  ? 'text-amber-400 bg-[#24292E] hover:bg-[#2E343B] border-[#2E343B] hover:border-[#E90152]/40'
+                  : 'text-neutral-700 hover:text-[#B50141] hover:bg-[#B50141]/10 border-neutral-300 hover:border-[#B50141]/30 bg-white shadow-2xs'
               }`}
               title={isDark ? t('switch_to_light') : t('switch_to_dark')}
             >
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            <button
-              onClick={() => setIsSettingsModalOpen(true)}
-              className={`px-3 py-2 rounded-lg transition-colors flex items-center space-x-1.5 text-xs font-semibold border ${
-                isDark
-                  ? 'text-slate-200 bg-slate-800/60 hover:bg-slate-700 border-slate-700'
-                  : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100 border-slate-300 bg-white shadow-2xs'
-              }`}
-              title="System Settings"
-            >
-              <Settings className="w-4 h-4" />
-              <span className="hidden sm:inline">{t('settings')}</span>
-            </button>
+            {isCorporateAdmin && (
+              <>
+                <button
+                  onClick={() => setIsBranchModalOpen(true)}
+                  className={`px-3 py-2 rounded-lg transition-colors flex items-center space-x-1.5 text-xs font-semibold border ${
+                    isDark
+                      ? 'text-neutral-200 bg-[#24292E] hover:bg-[#2E343B] border-[#2E343B] hover:border-[#E90152]/40'
+                      : 'text-neutral-800 hover:text-[#B50141] hover:bg-[#B50141]/10 border-neutral-300 hover:border-[#B50141]/30 bg-white shadow-2xs'
+                  }`}
+                  title={t('manage_branches')}
+                >
+                  <Building2 className="w-4 h-4" />
+                  <span className="hidden sm:inline">{t('manage_branches')}</span>
+                </button>
+
+                <button
+                  onClick={() => setIsSettingsModalOpen(true)}
+                  className={`px-3 py-2 rounded-lg transition-colors flex items-center space-x-1.5 text-xs font-semibold border ${
+                    isDark
+                      ? 'text-neutral-200 bg-[#24292E] hover:bg-[#2E343B] border-[#2E343B] hover:border-[#E90152]/40'
+                      : 'text-neutral-800 hover:text-[#B50141] hover:bg-[#B50141]/10 border-neutral-300 hover:border-[#B50141]/30 bg-white shadow-2xs'
+                  }`}
+                  title="System Settings"
+                >
+                  <Settings className="w-4 h-4" />
+                  <span className="hidden sm:inline">{t('settings')}</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -367,39 +416,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         {/* Metric Summary Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-          {/* Total Worked Hours */}
+          {/* Total Worked Hours (SURESTAFF Crimson Primary) */}
           <div
             className={`p-5 rounded-2xl shadow-xs border transition-colors flex items-center justify-between ${
-              isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200/90 text-slate-900 shadow-sm'
+              isDark ? 'bg-[#1D2124] border-[#2E343B] text-white' : 'bg-white border-neutral-200 text-black shadow-sm'
             }`}
           >
             <div>
-              <p className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+              <p className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-neutral-400' : 'text-neutral-600'}`}>
                 {t('total_worked_hours')}
               </p>
-              <h3 className="text-2xl sm:text-3xl font-extrabold text-sky-600 dark:text-sky-400 mt-1">
+              <h3 className="text-2xl sm:text-3xl font-extrabold text-[#B50141] dark:text-[#E90152] mt-1">
                 {totalHours.toFixed(1)}{' '}
-                <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{t('hrs')}</span>
+                <span className={`text-xs font-semibold ${isDark ? 'text-neutral-400' : 'text-neutral-500'}`}>{t('hrs')}</span>
               </h3>
             </div>
-            <div className="w-12 h-12 rounded-xl bg-sky-100/80 dark:bg-sky-950/60 text-sky-700 dark:text-sky-400 flex items-center justify-center border border-sky-200/60 dark:border-transparent">
+            <div className="w-12 h-12 rounded-xl bg-[#B50141]/10 dark:bg-[#E90152]/15 text-[#B50141] dark:text-[#E90152] flex items-center justify-center border border-[#B50141]/30 dark:border-[#E90152]/40">
               <Clock className="w-6 h-6" />
             </div>
           </div>
 
-          {/* Active Employees */}
+          {/* Active Employees (Semantic Emerald Green preserved) */}
           <div
             className={`p-5 rounded-2xl shadow-xs border transition-colors flex items-center justify-between ${
-              isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200/90 text-slate-900 shadow-sm'
+              isDark ? 'bg-[#1D2124] border-[#2E343B] text-white' : 'bg-white border-neutral-200 text-black shadow-sm'
             }`}
           >
             <div>
-              <p className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+              <p className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-neutral-400' : 'text-neutral-600'}`}>
                 {t('active_staff')}
               </p>
               <h3 className="text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
                 {activeEmployees}{' '}
-                <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>/ {totalEmployees}</span>
+                <span className={`text-xs font-semibold ${isDark ? 'text-neutral-400' : 'text-neutral-500'}`}>/ {totalEmployees}</span>
               </h3>
             </div>
             <div className="w-12 h-12 rounded-xl bg-emerald-100/80 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center border border-emerald-200/60 dark:border-transparent">
@@ -410,35 +459,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {/* Total Employees */}
           <div
             className={`p-5 rounded-2xl shadow-xs border transition-colors flex items-center justify-between ${
-              isDark ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200/90 text-slate-900 shadow-sm'
+              isDark ? 'bg-[#1D2124] border-[#2E343B] text-white' : 'bg-white border-neutral-200 text-black shadow-sm'
             }`}
           >
             <div>
-              <p className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+              <p className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-neutral-400' : 'text-neutral-600'}`}>
                 {t('workforce_roster')}
               </p>
-              <h3 className={`text-2xl sm:text-3xl font-extrabold mt-1 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+              <h3 className={`text-2xl sm:text-3xl font-extrabold mt-1 ${isDark ? 'text-white' : 'text-black'}`}>
                 {totalEmployees}{' '}
-                <span className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{t('employees_label')}</span>
+                <span className={`text-xs font-semibold ${isDark ? 'text-neutral-400' : 'text-neutral-500'}`}>{t('employees_label')}</span>
               </h3>
             </div>
-            <div className="w-12 h-12 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 flex items-center justify-center border border-slate-200/80 dark:border-transparent">
+            <div className="w-12 h-12 rounded-xl bg-[#F1F1F1] dark:bg-[#24292E] text-neutral-700 dark:text-neutral-300 flex items-center justify-center border border-neutral-200 dark:border-[#2E343B]">
               <Users className="w-6 h-6" />
             </div>
           </div>
         </div>
 
         {/* Tab Navigation */}
-        <div className={`border-b ${isDark ? 'border-slate-700' : 'border-slate-300'}`}>
+        <div className={`border-b ${isDark ? 'border-[#2E343B]' : 'border-neutral-300'}`}>
           <nav className="flex space-x-6 sm:space-x-8 overflow-x-auto" aria-label="Tabs">
             <button
               onClick={() => setActiveTab('timecards')}
               className={`py-3 px-1 border-b-2 font-bold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
                 activeTab === 'timecards'
-                  ? 'border-sky-600 text-sky-600 dark:border-sky-400 dark:text-sky-400'
+                  ? 'border-[#B50141] text-[#B50141] dark:border-[#E90152] dark:text-[#E90152]'
                   : isDark
-                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-400 font-semibold'
+                  ? 'border-transparent text-neutral-400 hover:text-white hover:border-neutral-600'
+                  : 'border-transparent text-neutral-600 hover:text-black hover:border-neutral-400 font-semibold'
               }`}
             >
               <CalendarDays className="w-4 h-4" />
@@ -449,10 +498,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onClick={() => setActiveTab('employees')}
               className={`py-3 px-1 border-b-2 font-bold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
                 activeTab === 'employees'
-                  ? 'border-sky-600 text-sky-600 dark:border-sky-400 dark:text-sky-400'
+                  ? 'border-[#B50141] text-[#B50141] dark:border-[#E90152] dark:text-[#E90152]'
                   : isDark
-                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-400 font-semibold'
+                  ? 'border-transparent text-neutral-400 hover:text-white hover:border-neutral-600'
+                  : 'border-transparent text-neutral-600 hover:text-black hover:border-neutral-400 font-semibold'
               }`}
             >
               <Users className="w-4 h-4" />
@@ -463,10 +512,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onClick={() => setActiveTab('punches')}
               className={`py-3 px-1 border-b-2 font-bold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
                 activeTab === 'punches'
-                  ? 'border-sky-600 text-sky-600 dark:border-sky-400 dark:text-sky-400'
+                  ? 'border-[#B50141] text-[#B50141] dark:border-[#E90152] dark:text-[#E90152]'
                   : isDark
-                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-400 font-semibold'
+                  ? 'border-transparent text-neutral-400 hover:text-white hover:border-neutral-600'
+                  : 'border-transparent text-neutral-600 hover:text-black hover:border-neutral-400 font-semibold'
               }`}
             >
               <Clock className="w-4 h-4" />
@@ -477,29 +526,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onClick={() => setActiveTab('analytics')}
               className={`py-3 px-1 border-b-2 font-bold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
                 activeTab === 'analytics'
-                  ? 'border-sky-600 text-sky-600 dark:border-sky-400 dark:text-sky-400'
+                  ? 'border-[#B50141] text-[#B50141] dark:border-[#E90152] dark:text-[#E90152]'
                   : isDark
-                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-400 font-semibold'
+                  ? 'border-transparent text-neutral-400 hover:text-white hover:border-neutral-600'
+                  : 'border-transparent text-neutral-600 hover:text-black hover:border-neutral-400 font-semibold'
               }`}
             >
               <BarChart3 className="w-4 h-4" />
               <span>{t('analytics_tab')}</span>
             </button>
 
-            <button
-              onClick={() => setActiveTab('devices')}
-              className={`py-3 px-1 border-b-2 font-bold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
-                activeTab === 'devices'
-                  ? 'border-sky-600 text-sky-600 dark:border-sky-400 dark:text-sky-400'
-                  : isDark
-                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-400 font-semibold'
-              }`}
-            >
-              <Tablet className="w-4 h-4" />
-              <span>{t('devices_tab')} ({devices.length})</span>
-            </button>
+            {isCorporateAdmin && (
+              <button
+                onClick={() => setActiveTab('devices')}
+                className={`py-3 px-1 border-b-2 font-bold text-sm flex items-center space-x-2 whitespace-nowrap transition-all ${
+                  activeTab === 'devices'
+                    ? 'border-[#B50141] text-[#B50141] dark:border-[#E90152] dark:text-[#E90152]'
+                    : isDark
+                    ? 'border-transparent text-neutral-400 hover:text-white hover:border-neutral-600'
+                    : 'border-transparent text-neutral-600 hover:text-black hover:border-neutral-400 font-semibold'
+                }`}
+              >
+                <Tablet className="w-4 h-4" />
+                <span>{t('devices_tab')} ({devices.length})</span>
+              </button>
+            )}
           </nav>
         </div>
 
@@ -508,18 +559,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <TimecardsTable
             shifts={timecards}
             employees={employees}
+            branches={branches}
+            adminSession={adminSession}
+            lockedBranchId={lockedBranchId}
             totalHours={totalHours}
             completedCount={completedShiftsCount}
             inProgressCount={inProgressCount}
             isLoading={isLoading}
             isDark={isDark}
             lastNameOrder={Boolean(settings?.lastNameOrder)}
+            onSwitchRole={onSwitchRole}
             onRefresh={loadData}
             onShowToast={onShowToast}
           />
         ) : activeTab === 'employees' ? (
           <EmployeeTable
             employees={employees}
+            branches={branches}
+            lockedBranchId={lockedBranchId}
             searchQuery={searchQuery}
             isDark={isDark}
             lastNameOrder={Boolean(settings?.lastNameOrder)}
@@ -533,12 +590,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <PunctualityAnalytics
             shifts={timecards}
             employees={employees}
+            branches={branches}
+            lockedBranchId={lockedBranchId}
             settings={settings}
             isDark={isDark}
           />
         ) : activeTab === 'devices' ? (
           <AuthorizedDevicesTable
             devices={devices}
+            branches={branches}
             isAuthRequired={isAuthRequired}
             isRegistrationLocked={isRegistrationLocked}
             pairingCode={pairingCode}
@@ -565,8 +625,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       <footer
         className={`py-6 border-t transition-colors ${
           isDark
-            ? 'border-slate-800 text-white'
-            : 'border-slate-200 text-slate-700'
+            ? 'border-[#2E343B] text-neutral-300'
+            : 'border-neutral-200 text-neutral-700'
         }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
@@ -580,12 +640,48 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {isEmployeeModalOpen && (
         <EmployeeModal
           employee={selectedEmployee}
+          branches={branches}
+          lockedBranchId={lockedBranchId}
+          existingCompanies={Array.from(
+            new Set(
+              employees
+                .map((e) => e.department?.trim())
+                .filter((d): d is string => Boolean(d))
+            )
+          ).sort((a, b) => a.localeCompare(b))}
+          existingIndustries={Array.from(
+            new Set(
+              employees
+                .map((e) => e.industry?.trim())
+                .filter((ind): ind is string => Boolean(ind))
+            )
+          ).sort((a, b) => a.localeCompare(b))}
+          existingWorkAreas={Array.from(
+            new Set(
+              employees
+                .map((e) => e.workArea?.trim())
+                .filter((area): area is string => Boolean(area))
+            )
+          ).sort((a, b) => a.localeCompare(b))}
           isDark={isDark}
           onSuccess={(msg) => {
             onShowToast(msg, 'success');
             loadData();
           }}
           onClose={() => setIsEmployeeModalOpen(false)}
+        />
+      )}
+
+      {/* Branch Management Modal */}
+      {isBranchModalOpen && (
+        <BranchManagementModal
+          branches={branches}
+          isDark={isDark}
+          onChanged={(msg) => {
+            onShowToast(msg, 'success');
+            loadData();
+          }}
+          onClose={() => setIsBranchModalOpen(false)}
         />
       )}
 
@@ -611,17 +707,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
           <div
             className={`rounded-2xl shadow-2xl p-6 sm:p-8 w-full max-w-sm mx-auto relative animate-success transition-colors ${
-              isDark ? 'bg-slate-800 text-white border border-slate-700' : 'bg-white text-slate-900 border border-slate-200 shadow-xl'
+              isDark ? 'bg-[#1D2124] text-white border border-[#2E343B]' : 'bg-white text-black border border-neutral-200 shadow-xl'
             }`}
           >
-            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 flex items-center justify-center mx-auto mb-3 border border-amber-200 dark:border-transparent">
+            <div className="w-10 h-10 rounded-xl bg-[#B50141]/10 dark:bg-[#E90152]/15 text-[#B50141] dark:text-[#E90152] flex items-center justify-center mx-auto mb-3 border border-[#B50141]/30 dark:border-[#E90152]/40">
               <KeyRound className="w-5 h-5" />
             </div>
-            <h3 className={`text-lg font-bold text-center ${isDark ? 'text-white' : 'text-slate-900'}`}>
+            <h3 className={`text-lg font-bold text-center ${isDark ? 'text-white' : 'text-black'}`}>
               {t('reset_employee_pin')}
             </h3>
-            <p className={`text-xs text-center mb-5 ${isDark ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
-              {t('set_new_pin_for')} <span className={`font-bold ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>{resetPinEmployee.firstName} {resetPinEmployee.lastName}</span> ({t('badge_number')} #{resetPinEmployee.badgeNumber})
+            <p className={`text-xs text-center mb-5 ${isDark ? 'text-neutral-400' : 'text-neutral-600 font-medium'}`}>
+              {t('set_new_pin_for')} <span className={`font-bold ${isDark ? 'text-[#E90152]' : 'text-[#B50141]'}`}>{resetPinEmployee.firstName} {resetPinEmployee.lastName}</span> ({t('badge_number')} #{resetPinEmployee.badgeNumber})
             </p>
 
             <form onSubmit={handleResetPinSubmit} className="space-y-4">
@@ -634,8 +730,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   placeholder={t('new_pin_placeholder_dialog')}
                   value={newResetPin}
                   onChange={(e) => setNewResetPin(e.target.value)}
-                  className={`w-full px-4 py-2.5 rounded-lg text-center font-mono text-lg focus:ring-2 focus:ring-amber-500 focus:outline-none ${
-                    isDark ? 'bg-slate-700 border border-slate-600 text-white' : 'bg-white border border-slate-300 text-slate-900 shadow-2xs'
+                  className={`w-full px-4 py-2.5 rounded-lg text-center font-mono text-lg focus:ring-2 focus:ring-[#B50141] dark:focus:ring-[#E90152] focus:border-[#B50141] focus:outline-none ${
+                    isDark ? 'bg-[#24292E] border border-[#2E343B] text-white' : 'bg-white border border-neutral-300 text-black shadow-2xs'
                   }`}
                   required
                 />
@@ -649,7 +745,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     setNewResetPin('');
                   }}
                   className={`flex-1 py-2.5 text-xs font-semibold rounded-lg transition-colors border ${
-                    isDark ? 'bg-slate-700 hover:bg-slate-600 text-slate-200 border-slate-600' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300 shadow-2xs'
+                    isDark ? 'bg-[#24292E] hover:bg-[#2E343B] text-neutral-200 border-[#2E343B]' : 'bg-[#F1F1F1] hover:bg-neutral-200 text-neutral-800 border-neutral-300 shadow-2xs'
                   }`}
                 >
                   {t('cancel')}
@@ -657,7 +753,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <button
                   type="submit"
                   disabled={isResettingPin}
-                  className="flex-1 py-2.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg shadow-sm transition-colors flex items-center justify-center"
+                  className="flex-1 py-2.5 text-xs font-bold text-white bg-[#B50141] hover:bg-[#E90152] active:bg-[#960035] rounded-lg shadow-sm transition-colors flex items-center justify-center"
                 >
                   {isResettingPin ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : t('save_pin')}
                 </button>

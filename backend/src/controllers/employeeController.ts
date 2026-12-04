@@ -10,7 +10,8 @@ export class EmployeeController {
     try {
       const search = req.query.search as string | undefined;
       const activeOnly = req.query.activeOnly === 'true';
-      const employees = EmployeeService.getAll(search, activeOnly);
+      const branchId = req.query.branchId ? parseInt(req.query.branchId as string, 10) : undefined;
+      const employees = await EmployeeService.getAll(search, activeOnly, isNaN(branchId as number) ? undefined : branchId);
       res.json({ success: true, data: employees });
     } catch (error) {
       next(error);
@@ -24,7 +25,7 @@ export class EmployeeController {
         res.status(400).json({ success: false, message: 'Invalid employee ID format.' });
         return;
       }
-      const employee = EmployeeService.getById(id);
+      const employee = await EmployeeService.getById(id);
       if (!employee) {
         res.status(404).json({ success: false, message: 'Employee not found.' });
         return;
@@ -37,7 +38,24 @@ export class EmployeeController {
 
   public static create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { badgeNumber, pin, firstName, lastName, department, role, isActive } = req.body;
+      const {
+        badgeNumber,
+        pin,
+        firstName,
+        lastName,
+        department,
+        industry,
+        role,
+        workArea,
+        homeBranchId,
+        isActive,
+        email,
+        phone,
+        hourlyRate,
+        overtimeRate,
+        hireDate,
+        emergencyContact,
+      } = req.body;
 
       if (!badgeNumber || !pin || !firstName || !lastName) {
         res.status(400).json({
@@ -47,7 +65,7 @@ export class EmployeeController {
         return;
       }
 
-      if (pin.trim().length < 4) {
+      if (String(pin).trim().length < 4) {
         res.status(400).json({
           success: false,
           message: 'PIN must be at least 4 digits.',
@@ -56,16 +74,25 @@ export class EmployeeController {
       }
 
       const dto: CreateEmployeeDTO = {
-        badgeNumber,
-        pin,
-        firstName,
-        lastName,
+        badgeNumber: String(badgeNumber),
+        pin: String(pin),
+        firstName: String(firstName),
+        lastName: String(lastName),
         department,
+        industry,
         role,
+        workArea,
+        homeBranchId,
         isActive,
+        email,
+        phone,
+        hourlyRate,
+        overtimeRate,
+        hireDate,
+        emergencyContact,
       };
 
-      const employee = EmployeeService.create(dto);
+      const employee = await EmployeeService.create(dto);
       res.status(201).json({ success: true, data: employee, message: 'Employee created successfully.' });
     } catch (error: any) {
       next(error);
@@ -81,7 +108,7 @@ export class EmployeeController {
       }
 
       const dto: UpdateEmployeeDTO = req.body;
-      const employee = EmployeeService.update(id, dto);
+      const employee = await EmployeeService.update(id, dto);
       res.json({ success: true, data: employee, message: 'Employee updated successfully.' });
     } catch (error: any) {
       next(error);
@@ -96,7 +123,7 @@ export class EmployeeController {
         return;
       }
 
-      const deleted = EmployeeService.delete(id);
+      const deleted = await EmployeeService.delete(id);
       if (!deleted) {
         res.status(404).json({ success: false, message: 'Employee not found.' });
         return;
@@ -113,12 +140,22 @@ export class EmployeeController {
       const id = parseInt(req.params.id, 10);
       const { newPin } = req.body;
 
-      if (!newPin || newPin.trim().length < 4) {
+      if (isNaN(id)) {
+        res.status(400).json({ success: false, message: 'Invalid employee ID.' });
+        return;
+      }
+
+      if (!newPin || String(newPin).trim().length < 4) {
         res.status(400).json({ success: false, message: 'New PIN must be at least 4 digits.' });
         return;
       }
 
-      EmployeeService.adminResetPin(id, newPin);
+      const updated = await EmployeeService.adminResetPin(id, String(newPin));
+      if (!updated) {
+        res.status(404).json({ success: false, message: 'Employee not found.' });
+        return;
+      }
+
       res.json({ success: true, message: 'PIN reset successfully.' });
     } catch (error: any) {
       next(error);

@@ -1,50 +1,52 @@
 import crypto from 'crypto';
-import { db } from '../config/database';
+import { prisma } from '../config/database';
 import { AuthorizedDevice, DeviceRole } from '../types';
 
 /**
- * Service managing device registration, cryptographic tokens, and hardware authorization.
- * Allows client managers to bind specific physical devices (iPad Kiosk, Admin PC).
+ * Service managing device registration, cryptographic tokens, and hardware authorization in PostgreSQL.
  */
 export class DeviceService {
   /**
    * Checks if device authorization is enforced globally.
    */
-  public static isAuthRequired(): boolean {
-    const row = db.prepare(`SELECT value FROM settings WHERE key = 'require_device_authorization'`).get() as { value: string } | undefined;
+  public static async isAuthRequired(): Promise<boolean> {
+    const row = await prisma.setting.findUnique({ where: { key: 'require_device_authorization' } });
     return row?.value === '1';
   }
 
   /**
    * Checks if new device registration is locked.
-   * When true, unauthorized devices are prevented from pairing and are shown the restricted screen.
    */
-  public static isRegistrationLocked(): boolean {
-    const row = db.prepare(`SELECT value FROM settings WHERE key = 'lock_device_registration'`).get() as { value: string } | undefined;
+  public static async isRegistrationLocked(): Promise<boolean> {
+    const row = await prisma.setting.findUnique({ where: { key: 'lock_device_registration' } });
     return row?.value === '1';
   }
 
   /**
    * Retrieves the current system pairing code.
    */
-  public static getPairingCode(): string {
-    const row = db.prepare(`SELECT value FROM settings WHERE key = 'kiosk_pairing_code'`).get() as { value: string } | undefined;
+  public static async getPairingCode(): Promise<string> {
+    const row = await prisma.setting.findUnique({ where: { key: 'kiosk_pairing_code' } });
     return row?.value || 'SURESTAFF-2026';
   }
 
   /**
    * Verifies if a given deviceId is authorized for the requested role.
    */
-  public static verifyDevice(deviceId: string, requiredRole?: DeviceRole): {
+  public static async verifyDevice(
+    deviceId: string,
+    requiredRole?: DeviceRole
+  ): Promise<{
     isAuthorized: boolean;
     device: AuthorizedDevice | null;
     requireAuth: boolean;
     isRegistrationLocked: boolean;
-  } {
-    const requireAuth = DeviceService.isAuthRequired();
-    const isRegistrationLocked = DeviceService.isRegistrationLocked();
+  }> {
+    const [requireAuth, isRegistrationLocked] = await Promise.all([
+      DeviceService.isAuthRequired(),
+      DeviceService.isRegistrationLocked(),
+    ]);
 
-    // If authorization enforcement is disabled (Dev / Demo mode), allow immediately
     if (!requireAuth) {
       return { isAuthorized: true, device: null, requireAuth: false, isRegistrationLocked };
     }
@@ -53,28 +55,32 @@ export class DeviceService {
       return { isAuthorized: false, device: null, requireAuth: true, isRegistrationLocked };
     }
 
-    const row = db.prepare(`
-      SELECT id, device_id, device_name, device_role, ip_address, user_agent, last_seen_at, created_at
-      FROM authorized_devices
-      WHERE device_id = ?
-    `).get(deviceId.trim()) as any;
+    const row = await prisma.authorizedDevice.findUnique({
+      where: { deviceId: deviceId.trim() },
+    });
 
     if (!row) {
       return { isAuthorized: false, device: null, requireAuth: true, isRegistrationLocked };
     }
 
-    // Update last seen timestamp
-    db.prepare(`UPDATE authorized_devices SET last_seen_at = CURRENT_TIMESTAMP WHERE id = ?`).run(row.id);
+    const updated = await prisma.authorizedDevice.update({
+      where: { id: row.id },
+      data: { lastSeenAt: new Date() },
+      include: { branch: true },
+    });
 
     const device: AuthorizedDevice = {
-      id: row.id,
-      deviceId: row.device_id,
-      deviceName: row.device_name,
-      deviceRole: row.device_role as DeviceRole,
-      ipAddress: row.ip_address,
-      userAgent: row.user_agent,
-      lastSeenAt: row.last_seen_at,
-      createdAt: row.created_at,
+      id: updated.id,
+      deviceId: updated.deviceId,
+      deviceName: updated.deviceName,
+      deviceRole: updated.deviceRole as DeviceRole,
+      branchId: updated.branchId ?? null,
+      branchCode: updated.branch?.code ?? null,
+      branchName: updated.branch?.name ?? null,
+      ipAddress: updated.ipAddress ?? undefined,
+      userAgent: updated.userAgent ?? undefined,
+      lastSeenAt: updated.lastSeenAt.toISOString(),
+      createdAt: updated.createdAt.toISOString(),
     };
 
     if (requiredRole && device.deviceRole !== requiredRole && device.deviceRole !== 'ADMIN') {
@@ -87,20 +93,20 @@ export class DeviceService {
   /**
    * Registers and authorizes a new physical device using the pairing code.
    */
-  public static registerDevice(
+  public static async registerDevice(
     pairingCode: string,
     deviceName: string,
     deviceRole: DeviceRole = 'KIOSK',
     ipAddress?: string,
     userAgent?: string
-  ): { deviceId: string; device: AuthorizedDevice } {
-    // Check if new device registration is currently locked
-    if (DeviceService.isRegistrationLocked()) {
-      throw new Error('New device registration is currently locked by the administrator. Contact your supervisor to enable pairing.');
+  ): Promise<{ deviceId: string; device: AuthorizedDevice }> {
+    if (await DeviceService.isRegistrationLocked()) {
+      throw new Error(
+        'New device registration is currently locked by the administrator. Contact your supervisor to enable pairing.'
+      );
     }
 
-    const validCode = DeviceService.getPairingCode();
-
+    const validCode = await DeviceService.getPairingCode();
     if (pairingCode.trim().toUpperCase() !== validCode.trim().toUpperCase()) {
       throw new Error('Invalid Device Pairing Code. Please obtain the correct code from the Administrator.');
     }
@@ -108,72 +114,132 @@ export class DeviceService {
     const deviceId = 'dev_' + crypto.randomBytes(24).toString('hex');
     const name = deviceName?.trim() || (deviceRole === 'ADMIN' ? 'Admin Workstation' : 'Kiosk Punch Terminal');
 
-    const result = db.prepare(`
-      INSERT INTO authorized_devices (device_id, device_name, device_role, ip_address, user_agent)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(deviceId, name, deviceRole, ipAddress || null, userAgent || null);
+    const created = await prisma.authorizedDevice.create({
+      data: {
+        deviceId,
+        deviceName: name,
+        deviceRole,
+        ipAddress: ipAddress || null,
+        userAgent: userAgent || null,
+      },
+    });
 
     const device: AuthorizedDevice = {
-      id: Number(result.lastInsertRowid),
-      deviceId,
-      deviceName: name,
-      deviceRole,
-      ipAddress,
-      userAgent,
-      lastSeenAt: new Date().toISOString(),
-      createdAt: new Date().toISOString(),
+      id: created.id,
+      deviceId: created.deviceId,
+      deviceName: created.deviceName,
+      deviceRole: created.deviceRole as DeviceRole,
+      ipAddress: created.ipAddress ?? undefined,
+      userAgent: created.userAgent ?? undefined,
+      lastSeenAt: created.lastSeenAt.toISOString(),
+      createdAt: created.createdAt.toISOString(),
     };
 
     return { deviceId, device };
   }
 
   /**
+   * Resolves the assigned branch ID for a given kiosk device token, if configured.
+   */
+  public static async getBranchIdByDeviceToken(deviceId?: string): Promise<number | null> {
+    if (!deviceId || !deviceId.trim()) return null;
+    const row = await prisma.authorizedDevice.findUnique({
+      where: { deviceId: deviceId.trim() },
+      select: { branchId: true },
+    });
+    return row?.branchId ?? null;
+  }
+
+  /**
+   * Assigns or clears the corporate branch associated with an authorized kiosk/workstation.
+   */
+  public static async assignBranch(id: number, branchId: number | null): Promise<AuthorizedDevice> {
+    const updated = await prisma.authorizedDevice.update({
+      where: { id },
+      data: { branchId },
+      include: { branch: true },
+    });
+
+    return {
+      id: updated.id,
+      deviceId: updated.deviceId,
+      deviceName: updated.deviceName,
+      deviceRole: updated.deviceRole as DeviceRole,
+      branchId: updated.branchId ?? null,
+      branchCode: updated.branch?.code ?? null,
+      branchName: updated.branch?.name ?? null,
+      ipAddress: updated.ipAddress ?? undefined,
+      userAgent: updated.userAgent ?? undefined,
+      lastSeenAt: updated.lastSeenAt.toISOString(),
+      createdAt: updated.createdAt.toISOString(),
+    };
+  }
+
+  /**
    * Retrieves all authorized devices for the admin management table.
    */
-  public static getAll(): AuthorizedDevice[] {
-    const rows = db.prepare(`
-      SELECT id, device_id, device_name, device_role, ip_address, user_agent, last_seen_at, created_at
-      FROM authorized_devices
-      ORDER BY created_at DESC
-    `).all() as any[];
+  public static async getAll(): Promise<AuthorizedDevice[]> {
+    const rows = await prisma.authorizedDevice.findMany({
+      include: { branch: true },
+      orderBy: { createdAt: 'desc' },
+    });
 
     return rows.map((r) => ({
       id: r.id,
-      deviceId: r.device_id,
-      deviceName: r.device_name,
-      deviceRole: r.device_role as DeviceRole,
-      ipAddress: r.ip_address,
-      userAgent: r.user_agent,
-      lastSeenAt: r.last_seen_at,
-      createdAt: r.created_at,
+      deviceId: r.deviceId,
+      deviceName: r.deviceName,
+      deviceRole: r.deviceRole as DeviceRole,
+      branchId: r.branchId ?? null,
+      branchCode: r.branch?.code ?? null,
+      branchName: r.branch?.name ?? null,
+      ipAddress: r.ipAddress ?? undefined,
+      userAgent: r.userAgent ?? undefined,
+      lastSeenAt: r.lastSeenAt.toISOString(),
+      createdAt: r.createdAt.toISOString(),
     }));
   }
 
   /**
    * Revokes authorization for a device by database ID.
    */
-  public static revoke(id: number): boolean {
-    const result = db.prepare(`DELETE FROM authorized_devices WHERE id = ?`).run(id);
-    return result.changes > 0;
+  public static async revoke(id: number): Promise<boolean> {
+    try {
+      await prisma.authorizedDevice.delete({ where: { id } });
+      return true;
+    } catch (err: any) {
+      if (err?.code === 'P2025') {
+        return false;
+      }
+      throw err;
+    }
   }
 
   /**
-   * Updates global device authorization settings.
+   * Updates global device authorization settings atomically.
    */
-  public static updateSettings(
+  public static async updateSettings(
     requireAuth: boolean,
     newPairingCode?: string,
     lockDeviceRegistration?: boolean
-  ): void {
-    const updateStmt = db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`);
-    updateStmt.run('require_device_authorization', requireAuth ? '1' : '0');
+  ): Promise<void> {
+    const entries: Array<[string, string]> = [['require_device_authorization', requireAuth ? '1' : '0']];
 
     if (lockDeviceRegistration !== undefined) {
-      updateStmt.run('lock_device_registration', lockDeviceRegistration ? '1' : '0');
+      entries.push(['lock_device_registration', lockDeviceRegistration ? '1' : '0']);
     }
 
     if (newPairingCode && newPairingCode.trim().length > 0) {
-      updateStmt.run('kiosk_pairing_code', newPairingCode.trim().toUpperCase());
+      entries.push(['kiosk_pairing_code', newPairingCode.trim().toUpperCase()]);
     }
+
+    await prisma.$transaction(
+      entries.map(([key, value]) =>
+        prisma.setting.upsert({
+          where: { key },
+          update: { value },
+          create: { key, value },
+        })
+      )
+    );
   }
 }

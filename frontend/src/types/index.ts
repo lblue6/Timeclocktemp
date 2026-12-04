@@ -1,10 +1,92 @@
+export type BranchType = 'HQ' | 'BRANCH' | 'ONSITE';
+
+export type AdminRole = 'CORPORATE_ADMIN' | 'BRANCH_MANAGER';
+
+export interface AdminSession {
+  id: number;
+  username: string;
+  displayName: string;
+  role: AdminRole;
+  branchId: number | null;
+  branchCode: string | null;
+  branchName: string | null;
+}
+
+export interface AdminUserPublic {
+  id: number;
+  username: string;
+  displayName: string;
+  role: AdminRole;
+  branchId?: number | null;
+  branchCode?: string | null;
+  branchName?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateAdminUserInput {
+  username: string;
+  displayName: string;
+  pin: string;
+  role: AdminRole;
+  branchId?: number | null;
+  isActive?: boolean;
+}
+
+export interface UpdateAdminUserInput {
+  displayName?: string;
+  pin?: string;
+  role?: AdminRole;
+  branchId?: number | null;
+  isActive?: boolean;
+}
+
+export interface Branch {
+  id: number;
+  code: string;
+  name: string;
+  type: BranchType;
+  city?: string | null;
+  state?: string | null;
+  address?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateBranchInput {
+  code: string;
+  name: string;
+  type?: BranchType;
+  city?: string;
+  state?: string;
+  address?: string;
+  isActive?: boolean;
+}
+
+export interface UpdateBranchInput {
+  code?: string;
+  name?: string;
+  type?: BranchType;
+  city?: string | null;
+  state?: string | null;
+  address?: string | null;
+  isActive?: boolean;
+}
+
 export interface Employee {
   id: number;
   badgeNumber: string;
   firstName: string;
   lastName: string;
   department: string;
+  industry: string;
   role: string;
+  workArea: string;
+  homeBranchId?: number | null;
+  homeBranchCode?: string | null;
+  homeBranchName?: string | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -16,7 +98,10 @@ export interface CreateEmployeeInput {
   firstName: string;
   lastName: string;
   department?: string;
+  industry?: string;
   role?: string;
+  workArea?: string;
+  homeBranchId?: number | null;
   isActive?: boolean;
 }
 
@@ -26,7 +111,10 @@ export interface UpdateEmployeeInput {
   firstName?: string;
   lastName?: string;
   department?: string;
+  industry?: string;
   role?: string;
+  workArea?: string;
+  homeBranchId?: number | null;
   isActive?: boolean;
 }
 
@@ -60,6 +148,8 @@ export interface UpdateTimecardShiftInput {
   clockInTime?: string;
   clockOutTime?: string;
   status?: ShiftStatus;
+  branchId?: number | null;
+  workArea?: string | null;
   notes?: string;
 }
 
@@ -74,6 +164,11 @@ export interface TimecardShift {
   hoursWorked: number;
   formattedDuration: string;
   status: ShiftStatus;
+  branchId?: number | null;
+  branchCode?: string | null;
+  branchName?: string | null;
+  clientCompany?: string | null;
+  workArea?: string | null;
   notes?: string;
 }
 
@@ -91,6 +186,9 @@ export interface AuthorizedDevice {
   deviceId: string;
   deviceName: string;
   deviceRole: DeviceRole;
+  branchId?: number | null;
+  branchCode?: string | null;
+  branchName?: string | null;
   ipAddress?: string;
   userAgent?: string;
   lastSeenAt: string;

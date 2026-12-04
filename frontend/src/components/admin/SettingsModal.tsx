@@ -53,7 +53,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [operatingMode, setOperatingMode] = useState<'kiosk' | 'admin'>(
     currentSettings?.operatingMode || 'admin'
   );
-  const [companyName, setCompanyName] = useState(currentSettings?.companyName || 'Fibre Drum Sales , Inc.');
+  const [companyName, setCompanyName] = useState(currentSettings?.companyName || 'FDS Packaging');
   const [timeoutSeconds, setTimeoutSeconds] = useState(currentSettings?.punchSuccessTimeoutSeconds || 4);
   const [thresholdSeconds, setThresholdSeconds] = useState(currentSettings?.duplicatePunchThresholdSeconds || 60);
   const [csvHourRounder, setCsvHourRounder] = useState<boolean>(

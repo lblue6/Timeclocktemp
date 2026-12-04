@@ -140,13 +140,13 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-[#2A2E35] selection:bg-[#00A3FF] selection:text-white">
+    <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-[#2A2E35] selection:bg-[#a00032] selection:text-white">
       {/* Main Terminal Container Card */}
       <div className="bg-white rounded-xl shadow-2xl p-8 sm:p-10 w-full max-w-[420px] mx-auto animate-fadeIn">
         {/* Header: Company Name, Centered Subtitle, & Live Date/Time */}
         <div className="text-center mb-6">
           <h1 className="text-2xl sm:text-[26px] font-semibold text-slate-800 tracking-tight">
-            {companyName || 'Fibre Drum Sales , Inc.'}
+            {companyName || 'FDS Packaging'}
           </h1>
 
           <p className="text-sm sm:text-base text-slate-600 font-semibold tracking-wide mt-1">
@@ -184,8 +184,8 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
                 setBadgeNumber(e.target.value);
                 if (error) setError(null);
               }}
-              // Applies active blue border and diffused blue drop-shadow when focused for typing
-              className="w-full px-3.5 py-2.5 bg-white border border-[#B0D5EC] rounded-md text-slate-900 text-base transition-all duration-200 ease-out focus:outline-none focus:border-[#00A3FF] focus:ring-0 focus:shadow-input-focus"
+              // Applies crimson red border (#a00032) and persistent crimson drop-shadow
+              className="w-full px-3.5 py-2.5 bg-white border border-[#a00032] rounded-md text-slate-900 text-base focus:outline-none focus:border-[#a00032] kiosk-input-shadow"
               disabled={isLoading}
               required
             />
@@ -212,8 +212,8 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
                   setPin(e.target.value);
                   if (error) setError(null);
                 }}
-                // Applies active blue border and diffused blue drop-shadow when focused for typing
-                className="w-full px-3.5 py-2.5 bg-white border border-[#B0D5EC] rounded-md text-slate-900 text-base transition-all duration-200 ease-out focus:outline-none focus:border-[#00A3FF] focus:ring-0 focus:shadow-input-focus pr-10"
+                // Applies crimson red border (#a00032) and persistent crimson drop-shadow
+                className="w-full px-3.5 py-2.5 bg-white border border-[#a00032] rounded-md text-slate-900 text-base focus:outline-none focus:border-[#a00032] kiosk-input-shadow pr-10"
                 disabled={isLoading}
                 required
               />
@@ -247,7 +247,7 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
                   setLanguage(e.target.value as SupportedLanguage);
                   if (error) setError(null);
                 }}
-                className="w-full px-3.5 py-2.5 bg-white border border-[#B0D5EC] rounded-md text-slate-800 text-base appearance-none cursor-pointer transition-all duration-200 ease-out focus:outline-none focus:border-[#00A3FF] focus:ring-0 focus:shadow-input-focus pr-10 font-medium"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#a00032] rounded-md text-slate-800 text-base appearance-none cursor-pointer focus:outline-none focus:border-[#a00032] kiosk-input-shadow pr-10 font-medium"
                 disabled={isLoading}
               >
                 <option value="en">English</option>
@@ -271,7 +271,7 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-3 px-6 bg-[#00A3FF] hover:bg-[#0092E6] active:bg-[#007FCC] text-white font-medium text-lg rounded-md shadow-xs transition-all duration-150 text-center flex items-center justify-center"
+              className="w-full py-3 px-6 bg-black hover:bg-neutral-900 active:bg-neutral-800 text-white font-medium text-lg rounded-md shadow-xs transition-all duration-150 text-center flex items-center justify-center"
             >
               {isLoading ? (
                 <Loader2 className="w-6 h-6 animate-spin text-white" />
@@ -286,7 +286,7 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
             <button
               type="button"
               onClick={() => onOpenChangePin(badgeNumber)}
-              className="text-[#00A3FF] hover:text-[#0082CC] text-sm hover:underline transition-colors"
+              className="text-black hover:text-[#a00032] focus-visible:text-[#a00032] text-sm hover:underline transition-colors"
             >
               {t('change_pin')}
             </button>
@@ -294,14 +294,14 @@ export const PunchScreen: React.FC<PunchScreenProps> = ({
         </form>
       </div>
 
-      {/* Admin Portal Access Button (Positioned at top-right, visible on Manager PC/localhost, hidden on iPad/Network IP) */}
+      {/* Admin Portal Access Button (Black surface, white icon & text, 2px crimson border #a00032) */}
       {showAdminButton && (
         <button
           onClick={onOpenAdmin}
-          className="fixed top-4 right-4 z-20 p-2.5 rounded-full bg-slate-700/60 hover:bg-slate-700 text-slate-300 hover:text-white transition-all shadow-md backdrop-blur-xs flex items-center space-x-2 text-xs font-medium"
+          className="fixed top-4 right-4 z-20 px-3.5 py-2 rounded-full bg-black hover:bg-neutral-900 active:bg-neutral-800 border-2 border-[#a00032] text-white transition-all shadow-md flex items-center space-x-2 text-xs font-medium"
           title={t('admin_portal')}
         >
-          <ShieldCheck className="w-4 h-4 text-sky-400" />
+          <ShieldCheck className="w-4 h-4 text-white" />
           <span className="hidden sm:inline">{t('admin_portal')}</span>
         </button>
       )}

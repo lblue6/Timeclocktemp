@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
-import { AuthorizedDevice } from '../../types';
+import { AuthorizedDevice, Branch } from '../../types';
 import { api } from '../../services/api';
 import {
   ShieldCheck,
@@ -18,6 +18,7 @@ import {
 
 interface AuthorizedDevicesTableProps {
   devices: AuthorizedDevice[];
+  branches?: Branch[];
   isAuthRequired: boolean;
   isRegistrationLocked?: boolean;
   pairingCode: string;
@@ -29,6 +30,7 @@ interface AuthorizedDevicesTableProps {
 
 export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
   devices,
+  branches = [],
   isAuthRequired,
   isRegistrationLocked = false,
   pairingCode,
@@ -108,6 +110,17 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
     try {
       await api.revokeDevice(id);
       onShowToast(`${name}: ${t('revoke')}`, 'success');
+      onRefresh();
+    } catch (err: any) {
+      onShowToast(err.message || t('settings_save_error'), 'error');
+    }
+  };
+
+  const handleAssignDeviceBranch = async (deviceId: number, branchIdStr: string) => {
+    const branchId = branchIdStr ? parseInt(branchIdStr, 10) : null;
+    try {
+      await api.assignDeviceBranch(deviceId, branchId);
+      onShowToast(t('settings_saved_success'), 'success');
       onRefresh();
     } catch (err: any) {
       onShowToast(err.message || t('settings_save_error'), 'error');
@@ -323,6 +336,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
               <tr>
                 <th className="py-3.5 px-6">{t('device_name')}</th>
                 <th className="py-3.5 px-6">{t('role')}</th>
+                <th className="py-3.5 px-6">{t('kiosk_branch')}</th>
                 <th className="py-3.5 px-6">{t('device_fingerprint')}</th>
                 <th className="py-3.5 px-6">{t('last_seen')}</th>
                 <th className="py-3.5 px-6 text-right">{t('actions')}</th>
@@ -331,7 +345,7 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
             <tbody className={`divide-y ${isDark ? 'divide-slate-700/60 text-slate-300' : 'divide-slate-200 text-slate-800'}`}>
               {devices.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-500">
+                  <td colSpan={6} className="py-12 text-center text-slate-500">
                     <Tablet className="w-12 h-12 text-slate-400 mx-auto mb-3 opacity-60" />
                     <p className="text-base font-bold text-slate-700 dark:text-slate-300">{t('no_paired_devices_title')}</p>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
@@ -379,6 +393,27 @@ export const AuthorizedDevicesTable: React.FC<AuthorizedDevicesTableProps> = ({
                       >
                         {dev.deviceRole === 'ADMIN' ? t('role_admin_workstation') : t('role_kiosk_terminal')}
                       </span>
+                    </td>
+
+                    {/* Assigned Branch */}
+                    <td className="py-4 px-6">
+                      <select
+                        value={dev.branchId ? String(dev.branchId) : ''}
+                        onChange={(e) => handleAssignDeviceBranch(dev.id, e.target.value)}
+                        aria-label={t('kiosk_branch')}
+                        className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#B50141] ${
+                          isDark
+                            ? 'bg-slate-700 border-slate-600 text-white'
+                            : 'bg-white border-slate-300 text-slate-800 shadow-2xs'
+                        }`}
+                      >
+                        <option value="">{t('unassigned_branch')}</option>
+                        {branches.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.code} — {b.name}
+                          </option>
+                        ))}
+                      </select>
                     </td>
 
                     {/* Token */}

@@ -1,154 +1,187 @@
-import Database from 'better-sqlite3';
-import path from 'path';
-import fs from 'fs';
+import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
-// Ensure data directory exists
-const dataDir = path.join(__dirname, '../../data');
-if (!fs.existsSync(dataDir)) {
-  fs.mkdirSync(dataDir, { recursive: true });
+/**
+ * Global PrismaClient singleton configured for PostgreSQL (Fly Postgres & local Docker).
+ * Prevents exhausting database connections during hot reloads in development.
+ */
+const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
+
+export const prisma: PrismaClient =
+  globalForPrisma.prisma ??
+  new PrismaClient({
+    log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
+  });
+
+if (process.env.NODE_ENV !== 'production') {
+  globalForPrisma.prisma = prisma;
 }
 
-const dbPath = path.join(dataDir, 'timeclock.sqlite');
-export const db = new Database(dbPath);
-
-// Enable Foreign Keys, WAL mode, and FULL synchronous durability for Fly.io volume persistence
-db.pragma('journal_mode = WAL');
-db.pragma('synchronous = FULL');
-db.pragma('foreign_keys = ON');
-
 /**
- * Checkpoints the Write-Ahead Log (WAL) and closes the SQLite connection cleanly
- * before container shutdown (e.g., when Fly.io auto-stops the machine at night).
+ * Cleanly closes all PostgreSQL connections in the Prisma pool before process exit
+ * (e.g. when Fly.io sends SIGTERM during deployments or machine auto-stop).
  */
-export function closeDatabase(): void {
+export async function closeDatabase(): Promise<void> {
   try {
-    if (db.open) {
-      db.pragma('wal_checkpoint(TRUNCATE)');
-      db.close();
-    }
+    await prisma.$disconnect();
+    console.log('🔌 PostgreSQL connection pool closed cleanly.');
   } catch (err) {
-    console.error('Error closing SQLite database during shutdown:', err);
+    console.error('Error closing PostgreSQL connection pool during shutdown:', err);
   }
 }
 
 /**
- * Initializes the database tables, indices, and seeds real employee roster.
+ * Verifies connectivity to PostgreSQL and executes idempotent default seeds.
+ * Schema tables and indices are managed declaratively via Prisma Migrations.
  */
-export function initializeDatabase(): void {
-  // 1. Create employees table
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS employees (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      badge_number TEXT NOT NULL UNIQUE,
-      pin_hash TEXT NOT NULL,
-      first_name TEXT NOT NULL,
-      last_name TEXT NOT NULL,
-      department TEXT NOT NULL DEFAULT 'Temporary Staff',
-      role TEXT NOT NULL DEFAULT 'Production Worker',
-      is_active INTEGER NOT NULL DEFAULT 1,
-      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-    );
-  `);
+export async function initializeDatabase(): Promise<void> {
+  await prisma.$connect();
+  console.log('✅ Connected to PostgreSQL via Prisma ORM.');
 
-  // 2. Create punches table
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS punches (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      employee_id INTEGER NOT NULL,
-      badge_number TEXT NOT NULL,
-      punch_type TEXT NOT NULL DEFAULT 'IN',
-      punched_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      raw_punched_at DATETIME,
-      notes TEXT,
-      FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
-    );
-  `);
-
-  // Safe migration for existing databases: ensure raw_punched_at column exists
-  try {
-    const tableInfo = db.prepare(`PRAGMA table_info(punches)`).all() as { name: string }[];
-    const hasRawPunchedAt = tableInfo.some((col) => col.name === 'raw_punched_at');
-    if (!hasRawPunchedAt) {
-      db.exec(`ALTER TABLE punches ADD COLUMN raw_punched_at DATETIME;`);
-    }
-  } catch (err) {
-    console.error('Error migrating punches table schema:', err);
-  }
-
-  // 3. Create settings table
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    );
-  `);
-
-  // 4. Create authorized_devices table for production device locking
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS authorized_devices (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      device_id TEXT NOT NULL UNIQUE,
-      device_name TEXT NOT NULL,
-      device_role TEXT NOT NULL DEFAULT 'KIOSK',
-      ip_address TEXT,
-      user_agent TEXT,
-      last_seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-    );
-  `);
-
-  // 5. Create shift_overrides table for manual daily status overrides (WORKING, LATE, COMPLETED, OFF, VACATION)
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS shift_overrides (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      employee_id INTEGER NOT NULL,
-      shift_date TEXT NOT NULL,
-      status TEXT NOT NULL,
-      notes TEXT,
-      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      UNIQUE(employee_id, shift_date),
-      FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
-    );
-  `);
-
-  // 6. Create performance indices
-  db.exec(`
-    CREATE INDEX IF NOT EXISTS idx_employees_badge ON employees(badge_number);
-    CREATE INDEX IF NOT EXISTS idx_employees_active ON employees(is_active);
-    CREATE INDEX IF NOT EXISTS idx_punches_employee_id ON punches(employee_id);
-    CREATE INDEX IF NOT EXISTS idx_punches_punched_at ON punches(punched_at);
-    CREATE INDEX IF NOT EXISTS idx_devices_device_id ON authorized_devices(device_id);
-    CREATE INDEX IF NOT EXISTS idx_shift_overrides_emp_date ON shift_overrides(employee_id, shift_date);
-  `);
-
-  // Seed default settings
-  seedDefaultSettings();
-
-  // Seed / Sync the 13 real employees from SURESTAFF sheet
-  seedSureStaffEmployees();
+  await seedDefaultSettings();
+  await seedDefaultBranches();
+  await seedDefaultAdminUsers();
+  await seedSureStaffEmployees();
 }
 
 /**
- * Seeds default system settings.
+ * Seeds default SURESTAFF corporate branches and onsite programs idempotently.
+ * Ensures FDS Packaging employees are explicitly mapped to the Blue Island (BI-01) branch.
  */
-function seedDefaultSettings(): void {
-  const checkSetting = db.prepare('SELECT value FROM settings WHERE key = ?');
-  const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
+async function seedDefaultBranches(): Promise<void> {
+  const defaultBranches = [
+    {
+      code: 'HQ-ITA',
+      name: 'Itasca HQ',
+      type: 'HQ',
+      city: 'Itasca',
+      state: 'IL',
+      address: 'Corporate Headquarters, Itasca, IL',
+    },
+    {
+      code: 'BI-01',
+      name: 'Blue Island',
+      type: 'BRANCH',
+      city: 'Blue Island',
+      state: 'IL',
+      address: 'Blue Island Branch, IL',
+    },
+    {
+      code: 'CHI-01',
+      name: 'Chicago',
+      type: 'BRANCH',
+      city: 'Chicago',
+      state: 'IL',
+      address: 'Chicago Branch, IL',
+    },
+    {
+      code: 'BER-01',
+      name: 'Berwyn',
+      type: 'BRANCH',
+      city: 'Berwyn',
+      state: 'IL',
+      address: 'Berwyn Branch, IL',
+    },
+  ];
+
+  await prisma.branch.createMany({
+    data: defaultBranches,
+    skipDuplicates: true,
+  });
+
+  // Ensure FDS Packaging employees and any unassigned legacy employees belong to Blue Island (BI-01)
+  const blueIsland = await prisma.branch.findUnique({ where: { code: 'BI-01' } });
+  const legacyOnsite = await prisma.branch.findUnique({ where: { code: 'ONS-FDS' } });
+
+  if (blueIsland) {
+    await prisma.employee.updateMany({
+      where: {
+        OR: [
+          { homeBranchId: null },
+          {
+            department: { equals: 'FDS Packaging', mode: 'insensitive' },
+            ...(legacyOnsite ? { homeBranchId: legacyOnsite.id } : {}),
+          },
+        ],
+      },
+      data: { homeBranchId: blueIsland.id },
+    });
+  }
+}
+
+/**
+ * Seeds default role-based admin accounts (Corporate HQ Admin & regional Branch Managers).
+ */
+async function seedDefaultAdminUsers(): Promise<void> {
+  const [blueIsland, chicago, berwyn] = await Promise.all([
+    prisma.branch.findUnique({ where: { code: 'BI-01' } }),
+    prisma.branch.findUnique({ where: { code: 'CHI-01' } }),
+    prisma.branch.findUnique({ where: { code: 'BER-01' } }),
+  ]);
+
+  const [corpHash, biHash, chiHash, berHash] = await Promise.all([
+    bcrypt.hash('1234', 10),
+    bcrypt.hash('2001', 10),
+    bcrypt.hash('2002', 10),
+    bcrypt.hash('2003', 10),
+  ]);
+
+  await prisma.adminUser.createMany({
+    data: [
+      {
+        username: 'corporate',
+        displayName: 'Corporate HQ Admin (Itasca)',
+        pinHash: corpHash,
+        role: 'CORPORATE_ADMIN',
+        branchId: null,
+        isActive: true,
+      },
+      {
+        username: 'blueisland',
+        displayName: 'Blue Island Branch Manager',
+        pinHash: biHash,
+        role: 'BRANCH_MANAGER',
+        branchId: blueIsland?.id ?? null,
+        isActive: true,
+      },
+      {
+        username: 'chicago',
+        displayName: 'Chicago Branch Manager',
+        pinHash: chiHash,
+        role: 'BRANCH_MANAGER',
+        branchId: chicago?.id ?? null,
+        isActive: true,
+      },
+      {
+        username: 'berwyn',
+        displayName: 'Berwyn Branch Manager',
+        pinHash: berHash,
+        role: 'BRANCH_MANAGER',
+        branchId: berwyn?.id ?? null,
+        isActive: true,
+      },
+    ],
+    skipDuplicates: true,
+  });
+}
+
+/**
+ * Seeds default global system settings idempotently without overwriting existing values.
+ */
+async function seedDefaultSettings(): Promise<void> {
+  const adminPinHash = await bcrypt.hash('1234', 10); // Default Admin PIN: 1234
 
   const defaults: Record<string, string> = {
-    company_name: 'Fibre Drum Sales , Inc.',
+    company_name: 'FDS Packaging',
     punch_success_timeout_seconds: '4',
-    admin_pin_hash: bcrypt.hashSync('1234', 10), // Default Admin PIN: 1234
+    admin_pin_hash: adminPinHash,
     allow_self_pin_change: '1',
     duplicate_punch_threshold_seconds: '60',
     min_sign_out_threshold_seconds: '3600', // 1 hour minimum required before allowing Sign Out
-    require_device_authorization: '0', // Defaults to 0 for seamless local dev/demo testing
-    lock_device_registration: '0', // 1 = Registration locked (shows restricted screen to new devices), 0 = Open for pairing
-    operating_mode: 'admin', // 'admin' = direct admin portal workstation (default), 'kiosk' = punch terminal
-    kiosk_pairing_code: 'SURESTAFF-2026', // Pairing key for production binding
-    // Punch Time Rounding & Grace Windows defaults
+    require_device_authorization: '0',
+    lock_device_registration: '0',
+    operating_mode: 'admin',
+    kiosk_pairing_code: 'SURESTAFF-2026',
     enable_punch_rounding: '1',
     shift_start_time: '06:00',
     sign_in_early_grace_minutes: '10',
@@ -160,40 +193,35 @@ function seedDefaultSettings(): void {
     saturday_shift_end_time: '12:00',
     csv_hour_rounder: '1',
     last_name_order: '0',
+    punch_sound: '1',
   };
 
-  for (const [key, value] of Object.entries(defaults)) {
-    const existing = checkSetting.get(key);
-    if (!existing) {
-      insertSetting.run(key, value);
-    }
-  }
+  await prisma.setting.createMany({
+    data: Object.entries(defaults).map(([key, value]) => ({ key, value })),
+    skipDuplicates: true,
+  });
 }
 
 /**
- * Seeds the initial 13 employees from the SURESTAFF Temporary Employee Sign-In Sheet (Badges 001 to 013).
- *
- * Executed idempotently ONLY once on a fresh database initialization so that subsequent
- * administrative changes (badge updates, deactivations, or newly added employees)
- * persist permanently across container restarts and deployments.
+ * Seeds the initial 13 employees from the SURESTAFF roster (Badges 001 to 013).
+ * Executed idempotently ONLY once on a fresh database initialization.
  */
-export function seedSureStaffEmployees(): void {
+export async function seedSureStaffEmployees(): Promise<void> {
   const seedFlagKey = 'initial_roster_seeded';
-  const seedFlag = db
-    .prepare('SELECT value FROM settings WHERE key = ?')
-    .get(seedFlagKey) as { value: string } | undefined;
+  const seedFlag = await prisma.setting.findUnique({ where: { key: seedFlagKey } });
 
   if (seedFlag?.value === '1') {
     return;
   }
 
-  const existingCount = db
-    .prepare('SELECT COUNT(*) as count FROM employees')
-    .get() as { count: number };
+  const existingCount = await prisma.employee.count();
 
-  // If employees already exist in the database, mark roster as seeded and preserve existing data
-  if (existingCount.count > 0) {
-    db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(seedFlagKey, '1');
+  if (existingCount > 0) {
+    await prisma.setting.upsert({
+      where: { key: seedFlagKey },
+      update: { value: '1' },
+      create: { key: seedFlagKey, value: '1' },
+    });
     return;
   }
 
@@ -213,19 +241,31 @@ export function seedSureStaffEmployees(): void {
     { badge: '013', first: 'Ricardo', last: 'Vazquez' },
   ];
 
-  const defaultPinHash = bcrypt.hashSync('1234', 10);
+  const defaultPinHash = await bcrypt.hash('1234', 10);
+  // FDS Packaging employees belong to the Blue Island (BI-01) SURESTAFF branch
+  const blueIslandBranch = await prisma.branch.findUnique({ where: { code: 'BI-01' } });
 
-  const insertEmp = db.prepare(`
-    INSERT OR IGNORE INTO employees (badge_number, pin_hash, first_name, last_name, department, role, is_active)
-    VALUES (?, ?, ?, ?, 'Temporary Staff', 'Production Worker', 1)
-  `);
+  await prisma.$transaction(async (tx) => {
+    await tx.employee.createMany({
+      data: realEmployees.map((emp) => ({
+        badgeNumber: emp.badge,
+        pinHash: defaultPinHash,
+        firstName: emp.first,
+        lastName: emp.last,
+        department: 'FDS Packaging',
+        industry: 'IBC Reconditioning & Container Logistics',
+        role: 'Production Worker',
+        workArea: 'Packaging Line A',
+        homeBranchId: blueIslandBranch?.id ?? null,
+        isActive: true,
+      })),
+      skipDuplicates: true,
+    });
 
-  const seedTransaction = db.transaction(() => {
-    for (const emp of realEmployees) {
-      insertEmp.run(emp.badge, defaultPinHash, emp.first, emp.last);
-    }
-    db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(seedFlagKey, '1');
+    await tx.setting.upsert({
+      where: { key: seedFlagKey },
+      update: { value: '1' },
+      create: { key: seedFlagKey, value: '1' },
+    });
   });
-
-  seedTransaction();
 }

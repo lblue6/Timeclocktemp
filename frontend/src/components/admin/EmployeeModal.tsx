@@ -1,11 +1,25 @@
 import React, { useState } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
-import { Employee, CreateEmployeeInput, UpdateEmployeeInput } from '../../types';
+import { Branch, Employee, CreateEmployeeInput, UpdateEmployeeInput } from '../../types';
 import { api } from '../../services/api';
 import { X, Loader2, UserPlus, UserCheck } from 'lucide-react';
 
+const KNOWN_COMPANY_INDUSTRIES: Record<string, string> = {
+  'Midwest Industrial Manufacturing': 'Manufacturing',
+  'Blue Island Distribution': 'Warehousing & Distribution',
+  'Precision Metal Works': 'Metal Fabrication',
+  'Chicago Packaging Solutions': 'Packaging & Production',
+  'Southland Logistics Group': 'Logistics & Distribution',
+  'FDS Packaging': 'IBC Reconditioning & Container Logistics',
+};
+
 interface EmployeeModalProps {
   employee?: Employee | null;
+  branches?: Branch[];
+  lockedBranchId?: number | null;
+  existingCompanies?: string[];
+  existingIndustries?: string[];
+  existingWorkAreas?: string[];
   isDark?: boolean;
   onSuccess: (message: string) => void;
   onClose: () => void;
@@ -13,6 +27,11 @@ interface EmployeeModalProps {
 
 export const EmployeeModal: React.FC<EmployeeModalProps> = ({
   employee,
+  branches = [],
+  lockedBranchId = null,
+  existingCompanies = [],
+  existingIndustries = [],
+  existingWorkAreas = [],
   isDark = false,
   onSuccess,
   onClose,
@@ -24,8 +43,18 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
   const [lastName, setLastName] = useState(employee?.lastName || '');
   const [badgeNumber, setBadgeNumber] = useState(employee?.badgeNumber || '');
   const [pin, setPin] = useState('');
-  const [department, setDepartment] = useState(employee?.department || 'Production');
+  // Maps to the persisted `department` column while representing the assigned Client Company in the UI
+  const [department, setDepartment] = useState(employee?.department || '');
+  const [industry, setIndustry] = useState(employee?.industry || '');
   const [role, setRole] = useState(employee?.role || 'Operator');
+  const [homeBranchId, setHomeBranchId] = useState<string>(
+    lockedBranchId
+      ? String(lockedBranchId)
+      : employee?.homeBranchId
+      ? String(employee.homeBranchId)
+      : ''
+  );
+  const [workArea, setWorkArea] = useState(employee?.workArea || 'General');
   const [isActive, setIsActive] = useState<boolean>(employee ? employee.isActive : true);
 
   const [error, setError] = useState<string | null>(null);
@@ -58,7 +87,10 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
           lastName: lastName.trim(),
           badgeNumber: badgeNumber.trim(),
           department: department.trim(),
+          industry: industry.trim(),
           role: role.trim(),
+          homeBranchId: homeBranchId ? parseInt(homeBranchId, 10) : null,
+          workArea: workArea.trim() || 'General',
           isActive,
         };
 
@@ -75,7 +107,10 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
           badgeNumber: badgeNumber.trim(),
           pin: pin.trim(),
           department: department.trim(),
+          industry: industry.trim(),
           role: role.trim(),
+          homeBranchId: homeBranchId ? parseInt(homeBranchId, 10) : null,
+          workArea: workArea.trim() || 'General',
           isActive,
         };
 
@@ -221,38 +256,111 @@ export const EmployeeModal: React.FC<EmployeeModalProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Department */}
+            {/* Client Company (persisted in `department` field for backend compatibility) */}
             <div>
               <label className={labelClass}>
                 {t('department')}
               </label>
-              <select
+              <input
+                type="text"
+                list="client-companies-list"
                 value={department}
-                onChange={(e) => setDepartment(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setDepartment(val);
+                  const matchedIndustry = KNOWN_COMPANY_INDUSTRIES[val.trim()];
+                  if (matchedIndustry) {
+                    setIndustry(matchedIndustry);
+                  }
+                }}
                 className={inputClass}
-              >
-                <option value="Production">{t('dept_production')}</option>
-                <option value="Warehouse">{t('dept_warehouse')}</option>
-                <option value="Sales">{t('dept_sales')}</option>
-                <option value="Quality">{t('dept_quality')}</option>
-                <option value="Maintenance">{t('dept_maintenance')}</option>
-                <option value="Office">{t('dept_office')}</option>
-              </select>
+                placeholder={t('client_company_placeholder')}
+              />
+              {existingCompanies.length > 0 && (
+                <datalist id="client-companies-list">
+                  {existingCompanies.map((company) => (
+                    <option key={company} value={company} />
+                  ))}
+                </datalist>
+              )}
             </div>
 
-            {/* Role */}
+            {/* Industry */}
             <div>
               <label className={labelClass}>
-                {t('role')}
+                {t('industry')}
               </label>
               <input
                 type="text"
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
+                list="industries-list"
+                value={industry}
+                onChange={(e) => setIndustry(e.target.value)}
                 className={inputClass}
-                placeholder="e.g. Operator"
+                placeholder={t('industry_placeholder')}
               />
+              {existingIndustries.length > 0 && (
+                <datalist id="industries-list">
+                  {existingIndustries.map((ind) => (
+                    <option key={ind} value={ind} />
+                  ))}
+                </datalist>
+              )}
             </div>
+          </div>
+
+          {/* SURESTAFF Branch & Operational Work Area */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className={labelClass}>{t('home_branch')}</label>
+              <select
+                value={homeBranchId}
+                disabled={Boolean(lockedBranchId)}
+                onChange={(e) => setHomeBranchId(e.target.value)}
+                className={`${inputClass} ${lockedBranchId ? 'opacity-70 cursor-not-allowed' : ''}`}
+              >
+                <option value="">{t('unassigned_branch')}</option>
+                {branches
+                  .filter((b) => b.isActive || String(b.id) === homeBranchId)
+                  .map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.code} — {b.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <div>
+              <label className={labelClass}>{t('work_area')}</label>
+              <input
+                type="text"
+                list="work-areas-list"
+                value={workArea}
+                onChange={(e) => setWorkArea(e.target.value)}
+                className={inputClass}
+                placeholder={t('work_area_placeholder')}
+              />
+              {existingWorkAreas.length > 0 && (
+                <datalist id="work-areas-list">
+                  {existingWorkAreas.map((area) => (
+                    <option key={area} value={area} />
+                  ))}
+                </datalist>
+              )}
+            </div>
+          </div>
+
+          {/* Role */}
+          <div>
+            <label className={labelClass}>
+              {t('role')}
+            </label>
+            <input
+              type="text"
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              className={inputClass}
+              placeholder="e.g. Operator"
+            />
           </div>
 
           {/* Active Status Toggle */}

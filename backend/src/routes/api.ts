@@ -4,7 +4,10 @@ import { PunchController } from '../controllers/punchController';
 import { AuthController } from '../controllers/authController';
 import { SettingsController } from '../controllers/settingsController';
 import { DeviceController } from '../controllers/deviceController';
+import { BranchController } from '../controllers/branchController';
+import { AdminUserController } from '../controllers/adminUserController';
 import { SSEService } from '../services/sseService';
+import { authRateLimiter } from '../middleware/rateLimiter';
 
 const router = Router();
 
@@ -31,15 +34,32 @@ router.get('/timecards/export', PunchController.exportTimecardsCsv);
 router.post('/devices/verify', DeviceController.verify);
 router.post('/devices/register', DeviceController.register);
 router.get('/devices', DeviceController.getAll);
+router.put('/devices/:id/branch', DeviceController.assignBranch);
 router.delete('/devices/:id', DeviceController.revoke);
 router.put('/devices/settings', DeviceController.updateSettings);
 
 // ==========================================
+// 3.5 Corporate Branches & Onsite Locations
+// ==========================================
+router.get('/branches', BranchController.getAll);
+router.post('/branches', BranchController.create);
+router.put('/branches/:id', BranchController.update);
+router.delete('/branches/:id', BranchController.delete);
+
+// ==========================================
+// 3.6 Role-Based Admin Users (Corporate HQ & Branch Managers)
+// ==========================================
+router.get('/admin-users', AdminUserController.getAll);
+router.post('/admin-users', AdminUserController.create);
+router.put('/admin-users/:id', AdminUserController.update);
+router.delete('/admin-users/:id', AdminUserController.delete);
+
+// ==========================================
 // 4. Authentication & Self-Service PIN Change
 // ==========================================
-router.post('/auth/change-pin', AuthController.changePin);
-router.post('/auth/verify-admin', AuthController.verifyAdmin);
-router.post('/auth/update-admin-pin', AuthController.updateAdminPin);
+router.post('/auth/change-pin', authRateLimiter, AuthController.changePin);
+router.post('/auth/verify-admin', authRateLimiter, AuthController.verifyAdmin);
+router.post('/auth/update-admin-pin', authRateLimiter, AuthController.updateAdminPin);
 
 // ==========================================
 // 5. Employee Management (CRUD)

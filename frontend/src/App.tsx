@@ -7,13 +7,32 @@ import { AdminDashboard } from './components/admin/AdminDashboard';
 import { DevicePairingScreen } from './components/common/DevicePairingScreen';
 import { DeviceAccessRestrictedScreen } from './components/common/DeviceAccessRestrictedScreen';
 import { ToastContainer, ToastMessage } from './components/common/Toast';
-import { SystemSettings, PunchType } from './types';
+import { AdminSession, SystemSettings, PunchType } from './types';
 import { api } from './services/api';
 import { Loader2 } from 'lucide-react';
+
+const DEFAULT_CORPORATE_SESSION: AdminSession = {
+  id: 0,
+  username: 'corporate',
+  displayName: 'Corporate HQ Admin (Itasca)',
+  role: 'CORPORATE_ADMIN',
+  branchId: null,
+  branchCode: null,
+  branchName: null,
+};
 
 export const App: React.FC = () => {
   // Navigation View: 'kiosk' | 'admin' (defaults to 'admin' mode as requested)
   const [currentView, setCurrentView] = useState<'kiosk' | 'admin'>('admin');
+  const [adminSession, setAdminSession] = useState<AdminSession>(() => {
+    try {
+      const saved = sessionStorage.getItem('surestaff_admin_session');
+      if (saved) return JSON.parse(saved) as AdminSession;
+    } catch {
+      // Fallback to default corporate session
+    }
+    return DEFAULT_CORPORATE_SESSION;
+  });
 
   // Device Security State
   const [isDeviceChecking, setIsDeviceChecking] = useState<boolean>(true);
@@ -168,7 +187,7 @@ export const App: React.FC = () => {
   const showAdminButton = true;
 
   return (
-    <div className="min-h-screen bg-[#2A2E35] selection:bg-[#00A3FF] selection:text-white">
+    <div className="min-h-screen bg-[#2A2E35] selection:bg-[#a00032] selection:text-white">
       {/* Toast Notification Container */}
       <ToastContainer toasts={toasts} onDismiss={removeToast} />
 
@@ -198,7 +217,9 @@ export const App: React.FC = () => {
       ) : (
         /* Admin Management Portal */
         <AdminDashboard
+          adminSession={adminSession}
           onBackToKiosk={() => setCurrentView('kiosk')}
+          onSwitchRole={() => setIsAdminLoginOpen(true)}
           onShowToast={(msg, type) => addToast(msg, type)}
           onSettingsUpdated={(updated) => setSettings(updated)}
         />
@@ -216,13 +237,28 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Admin Unlock Modal */}
+      {/* Admin Unlock / 3-Tier Role Switcher Modal */}
       {isAdminLoginOpen && (
         <AdminLoginModal
-          onSuccess={() => {
+          onSuccess={(session) => {
+            setAdminSession(session);
+            try {
+              sessionStorage.setItem('surestaff_admin_session', JSON.stringify(session));
+            } catch {
+              // Ignore storage quota errors
+            }
             setIsAdminLoginOpen(false);
             setCurrentView('admin');
-            addToast('Welcome to Admin Portal.', 'success');
+            const scopeLabel =
+              session.role === 'BRANCH_MANAGER' && session.branchName
+                ? `${session.displayName} (${session.branchCode} — ${session.branchName})`
+                : session.displayName;
+            addToast(`Signed in as ${scopeLabel}.`, 'success');
+          }}
+          onEnterEmployeeMode={() => {
+            setIsAdminLoginOpen(false);
+            setCurrentView('kiosk');
+            addToast('Switched to Employee Punch Terminal mode.', 'info');
           }}
           onClose={() => setIsAdminLoginOpen(false)}
         />

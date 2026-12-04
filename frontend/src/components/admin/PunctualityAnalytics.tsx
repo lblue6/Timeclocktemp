@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Employee, TimecardShift, ShiftStatus, SystemSettings } from '../../types';
+import { Branch, Employee, TimecardShift, ShiftStatus, SystemSettings } from '../../types';
 import { useLanguage } from '../../context/LanguageContext';
 import {
   formatLocalDate,
@@ -15,11 +15,14 @@ import {
   FileSpreadsheet,
   MessageSquareText,
   Users,
+  Building2,
 } from 'lucide-react';
 
 interface PunctualityAnalyticsProps {
   shifts: TimecardShift[];
   employees: Employee[];
+  branches?: Branch[];
+  lockedBranchId?: number | null;
   settings?: SystemSettings | null;
   isDark?: boolean;
 }
@@ -275,6 +278,8 @@ const SolidPieChart: React.FC<{
 export const PunctualityAnalytics: React.FC<PunctualityAnalyticsProps> = ({
   shifts,
   employees,
+  branches = [],
+  lockedBranchId = null,
   settings,
   isDark = false,
 }) => {
@@ -741,8 +746,111 @@ export const PunctualityAnalytics: React.FC<PunctualityAnalyticsProps> = ({
     return null;
   }, [selectedEmpMetric, hoveredEmpId, employeeMetrics]);
 
+  // Comparative Branch Breakdown for Corporate HQ Administrators
+  const branchComparison = useMemo(() => {
+    if (lockedBranchId || branches.length === 0) return [];
+
+    return branches
+      .filter((b) => b.isActive)
+      .map((branch) => {
+        const branchEmps = employees.filter((e) => e.isActive && e.homeBranchId === branch.id);
+        const branchShifts = shifts.filter(
+          (s) =>
+            s.branchId === branch.id &&
+            s.date >= activePeriod.startDate &&
+            s.date <= activePeriod.endDate
+        );
+
+        let totalHrs = 0;
+        let attended = 0;
+        let late = 0;
+
+        for (const s of branchShifts) {
+          totalHrs += s.hoursWorked || 0;
+          if (s.status !== 'OFF' && s.status !== 'VACATION') {
+            attended++;
+            if (s.status === 'LATE') late++;
+          }
+        }
+
+        const onTimeRate = attended > 0 ? Math.round(((attended - late) / attended) * 100) : 100;
+
+        return {
+          branch,
+          activeStaff: branchEmps.length,
+          totalHours: parseFloat(totalHrs.toFixed(1)),
+          attendedShifts: attended,
+          lateShifts: late,
+          onTimeRate,
+        };
+      })
+      .sort((a, b) => b.totalHours - a.totalHours || b.activeStaff - a.activeStaff);
+  }, [branches, employees, shifts, activePeriod, lockedBranchId]);
+
   return (
     <div className="space-y-6">
+      {/* Corporate Multi-Branch Comparison Strip (Hidden for Branch-Scoped Managers) */}
+      {!lockedBranchId && branchComparison.length > 0 && (
+        <div
+          className={`p-4 sm:p-5 rounded-2xl border ${
+            isDark
+              ? 'bg-[#1D2124] border-[#2E343B] text-white'
+              : 'bg-white border-slate-200/90 text-slate-900 shadow-sm'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 mb-3.5">
+            <div className="flex items-center space-x-2">
+              <Building2 className="w-4 h-4 text-[#B50141] dark:text-[#E90152]" />
+              <h3 className="text-xs font-extrabold uppercase tracking-wider">
+                SURESTAFF Multi-Branch Comparison ({activePeriod.label})
+              </h3>
+            </div>
+            <span className={`text-[11px] font-semibold ${isDark ? 'text-neutral-400' : 'text-neutral-500'}`}>
+              Corporate HQ Overview
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {branchComparison.map((item) => (
+              <div
+                key={item.branch.id}
+                className={`p-3.5 rounded-xl border transition-colors ${
+                  isDark
+                    ? 'bg-[#14171A] border-[#2E343B]'
+                    : 'bg-[#F8F8F9] border-neutral-200/90'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="px-1.5 py-0.5 rounded font-mono text-[10px] font-extrabold bg-[#B50141]/10 dark:bg-[#E90152]/15 text-[#B50141] dark:text-[#E90152] border border-[#B50141]/30">
+                    {item.branch.code}
+                  </span>
+                  <span
+                    className={`text-[11px] font-bold ${
+                      item.onTimeRate >= 90
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : item.onTimeRate >= 75
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-rose-600 dark:text-rose-400'
+                    }`}
+                  >
+                    {item.onTimeRate}% On-Time
+                  </span>
+                </div>
+                <div className="text-sm font-extrabold truncate">{item.branch.name}</div>
+                <div className="mt-2 flex items-baseline justify-between text-xs">
+                  <span className="font-extrabold text-[#2E799E] dark:text-[#4BA3CC]">
+                    {item.totalHours.toFixed(1)} hrs
+                  </span>
+                  <span className={`text-[11px] font-semibold ${isDark ? 'text-neutral-400' : 'text-neutral-500'}`}>
+                    {item.activeStaff} staff · {item.lateShifts} late
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Compact Visual Filter Bar */}
       <div
         className={`p-3.5 sm:p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${

@@ -80,17 +80,38 @@
   @apply bg-white rounded-lg shadow-2xl p-8 sm:p-10 w-full max-w-md mx-auto;
 }
 
-/* Custom kiosk input with blue border and elevated blue drop-shadow on focus */
+/* Custom kiosk input with crimson red border (#a00032) and persistent layered red drop-shadow */
 .kiosk-input {
-  @apply w-full px-4 py-3 bg-white border border-[#B0D5EC] rounded-[6px] text-gray-800 text-lg transition-all duration-200 ease-out placeholder:text-gray-400 focus:outline-none focus:border-[#00A3FF] focus:ring-0 focus:shadow-input-focus;
+  @apply w-full px-4 py-3 bg-white border border-[#a00032] rounded-[6px] text-gray-800 text-lg placeholder:text-gray-400 focus:outline-none focus:border-[#a00032];
 }
 
+/* Base resting red shadow + smooth hover & persistent focus glow (never overridden by Tailwind ring utilities) */
+.kiosk-input,
+.kiosk-input-shadow {
+  box-shadow: 0 2px 6px -1px rgba(160, 0, 50, 0.18), 0 1px 3px 0 rgba(160, 0, 50, 0.12);
+  transition: border-color 200ms ease-out, box-shadow 200ms ease-out;
+}
+
+.kiosk-input:hover:not(:focus),
+.kiosk-input-shadow:hover:not(:focus) {
+  box-shadow: 0 3px 10px -1px rgba(160, 0, 50, 0.28), 0 0 0 1px rgba(160, 0, 50, 0.15);
+}
+
+.kiosk-input:focus,
+.kiosk-input-shadow:focus {
+  border-color: #a00032;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(160, 0, 50, 0.3), 0 6px 18px -2px rgba(160, 0, 50, 0.45);
+}
+
+/* Primary kiosk action button with solid black surface and crisp white text */
 .kiosk-button {
-  @apply w-full py-3.5 px-6 bg-[#00A3FF] hover:bg-[#0092E6] active:bg-[#007FCC] text-white font-medium text-lg rounded-[6px] shadow-sm transition-all duration-150 text-center flex items-center justify-center;
+  @apply w-full py-3.5 px-6 bg-black hover:bg-neutral-900 active:bg-neutral-800 text-white font-medium text-lg rounded-[6px] shadow-sm transition-all duration-150 text-center flex items-center justify-center;
 }
 
+/* Secondary kiosk text action: black when unselected, crimson red (#a00032) on hover/focus */
 .kiosk-link {
-  @apply text-[#00A3FF] hover:text-[#0082CC] font-normal text-base hover:underline transition-colors cursor-pointer;
+  @apply text-black hover:text-[#a00032] focus-visible:text-[#a00032] font-normal text-base hover:underline transition-colors cursor-pointer;
 }
 
 /* Subtle checkmark pulse animation */
@@ -189,36 +210,36 @@
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
 }
 
-/* Checked state: Exact match with toogle.psd (Track #19557b, Border #36afe6, Thumb #292929 with #36afe6 border) */
+/* Checked state: SURESTAFF Brand Crimson (#B50141 track, #E90152 border & glow) */
 .toggle-checkbox-input:checked + .toggleSwitch {
-  background-color: #19557b;
-  border: 2px solid #36afe6;
+  background-color: #B50141;
+  border: 2px solid #E90152;
   box-shadow: inset 0 3px 5px rgba(0, 0, 0, 0.45);
 }
 
 :root.dark .toggle-checkbox-input:checked + .toggleSwitch,
 .dark .toggle-checkbox-input:checked + .toggleSwitch {
-  background-color: #19557b;
-  border: 2px solid #36afe6;
+  background-color: #B50141;
+  border: 2px solid #E90152;
   box-shadow: inset 0 3px 5px rgba(0, 0, 0, 0.55);
 }
 
 .toggle-checkbox-input:checked + .toggleSwitch::after {
   transform: translateX(30px);
-  background-color: #292929;
-  border: 3px solid #36afe6;
-  box-shadow: 0 0 10px rgba(54, 175, 230, 0.45), 0 2px 4px rgba(0, 0, 0, 0.35);
+  background-color: #1D2124;
+  border: 3px solid #E90152;
+  box-shadow: 0 0 10px rgba(233, 1, 82, 0.45), 0 2px 4px rgba(0, 0, 0, 0.35);
 }
 
 :root.dark .toggle-checkbox-input:checked + .toggleSwitch::after,
 .dark .toggle-checkbox-input:checked + .toggleSwitch::after {
-  background-color: #292929;
-  border: 3px solid #36afe6;
-  box-shadow: 0 0 12px rgba(54, 175, 230, 0.5), 0 2px 4px rgba(0, 0, 0, 0.45);
+  background-color: #1D2124;
+  border: 3px solid #E90152;
+  box-shadow: 0 0 12px rgba(233, 1, 82, 0.5), 0 2px 4px rgba(0, 0, 0, 0.45);
 }
 
 .toggle-checkbox-input:focus-visible + .toggleSwitch {
-  outline: 2px solid #36afe6;
+  outline: 2px solid #E90152;
   outline-offset: 3px;
 }
 
@@ -262,5 +283,114 @@
   opacity: 0.5;
   cursor: not-allowed;
   pointer-events: none;
+}
+
+/* ============================================================================
+ * SURESTAFF Admin Portal Theme Harmonization (Dark & Light Modes)
+ * Aligns all Admin tabs & modals with sure-staff.com official palette:
+ * Primary #B50141 | Accent #E90152 | Charcoal #1D2124 | Obsidian #101316
+ * ============================================================================ */
+.surestaff-admin.dark .bg-slate-900 {
+  background-color: #101316;
+}
+
+.surestaff-admin.dark .bg-slate-800 {
+  background-color: #1D2124;
+}
+
+.surestaff-admin.dark .bg-slate-900\/50,
+.surestaff-admin.dark .bg-slate-900\/60,
+.surestaff-admin.dark .bg-slate-900\/70 {
+  background-color: #16191C;
+}
+
+.surestaff-admin.dark .bg-slate-700,
+.surestaff-admin.dark .bg-slate-700\/60,
+.surestaff-admin.dark .bg-slate-700\/80 {
+  background-color: #24292E;
+}
+
+.surestaff-admin.dark .border-slate-800,
+.surestaff-admin.dark .border-slate-700,
+.surestaff-admin.dark .border-slate-600 {
+  border-color: #2E343B;
+}
+
+/* Brand Crimson Primary & Magenta-Rose Accent across Admin sub-tabs and modals */
+.surestaff-admin .bg-sky-600 {
+  background-color: #B50141;
+}
+
+.surestaff-admin .hover\:bg-sky-700:hover,
+.surestaff-admin .bg-sky-500 {
+  background-color: #E90152;
+}
+
+.surestaff-admin .active\:bg-sky-800:active {
+  background-color: #960035;
+}
+
+.surestaff-admin:not(.dark) .text-sky-700,
+.surestaff-admin:not(.dark) .text-sky-600,
+.surestaff-admin:not(.dark) .text-sky-500,
+.surestaff-admin:not(.dark) .hover\:text-sky-600:hover,
+.surestaff-admin:not(.dark) .hover\:text-sky-700:hover {
+  color: #B50141;
+}
+
+.surestaff-admin:not(.dark) .bg-sky-50,
+.surestaff-admin:not(.dark) .bg-sky-50\/80,
+.surestaff-admin:not(.dark) .bg-sky-100,
+.surestaff-admin:not(.dark) .bg-sky-100\/80,
+.surestaff-admin:not(.dark) .hover\:bg-sky-50:hover,
+.surestaff-admin:not(.dark) .hover\:bg-sky-100:hover {
+  background-color: rgba(181, 1, 65, 0.08);
+}
+
+.surestaff-admin:not(.dark) .border-sky-200,
+.surestaff-admin:not(.dark) .border-sky-200\/60,
+.surestaff-admin:not(.dark) .border-sky-300,
+.surestaff-admin:not(.dark) .border-sky-400,
+.surestaff-admin:not(.dark) .border-sky-500 {
+  border-color: rgba(181, 1, 65, 0.32);
+}
+
+.surestaff-admin.dark .text-sky-300,
+.surestaff-admin.dark .text-sky-400,
+.surestaff-admin.dark .text-sky-500,
+.surestaff-admin.dark .dark\:text-sky-300,
+.surestaff-admin.dark .dark\:text-sky-400,
+.surestaff-admin.dark .hover\:text-sky-400:hover {
+  color: #E90152;
+}
+
+.surestaff-admin.dark .bg-sky-950\/40,
+.surestaff-admin.dark .bg-sky-950\/60,
+.surestaff-admin.dark .bg-sky-950\/70,
+.surestaff-admin.dark .dark\:bg-sky-950\/60,
+.surestaff-admin.dark .dark\:hover\:bg-sky-950\/40:hover {
+  background-color: rgba(233, 1, 82, 0.14);
+}
+
+.surestaff-admin.dark .border-sky-700,
+.surestaff-admin.dark .border-sky-800,
+.surestaff-admin.dark .hover\:border-sky-500\/60:hover {
+  border-color: rgba(233, 1, 82, 0.42);
+}
+
+.surestaff-admin .focus\:ring-sky-500:focus {
+  --tw-ring-color: rgba(181, 1, 65, 0.45);
+}
+
+.surestaff-admin.dark .focus\:ring-sky-500:focus {
+  --tw-ring-color: rgba(233, 1, 82, 0.5);
+}
+
+.surestaff-admin .focus\:border-sky-500:focus {
+  border-color: #B50141;
+}
+
+.surestaff-admin.dark .focus\:border-sky-500:focus {
+  border-color: #E90152;
 }
 
